@@ -10,7 +10,7 @@ export const RULES = `你在帮一位用户积累“方法名”。下面是一�
 - 50–69：沾边，但不用也无妨。
 - 50 以下：不要列出。
 最多 ${MAX_CUES} 个，按分数从高到低。宁缺毋滥：用户只是确认、催促或闲聊时，通常一个都不该给。
-只有清单里一个合适的都没有、而你确知一个更贴切的成熟方法时，才在 unlisted 里给出它的中文名称和分数，否则给 null。
+只有清单里一个合适的都没有、而你确知一个更贴切的成熟方法时，才在 unlisted 里给出它的中文名称和分数，否则给 null。它必须是有公认原词和出处的理论或方法名，不能是普通动作、自造说法或清单里已有词的同义词；拿不准就给 null。
 只输出 JSON：{"picks": [{"name": "清单里的中文名", "score": 分数}, ...], "unlisted": {"name": "名称", "score": 分数} 或 null}`
 
 /** How much of each entry the model sees: its heading alone, or the heading and its 方法内核. */

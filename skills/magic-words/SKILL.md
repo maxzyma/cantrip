@@ -9,6 +9,16 @@ A magic word (魔法词) is the established name of a method, used in a prompt i
 
 The person keeps their own dictionary: a Markdown file, one `## ` section per word. The dictionary is the only place entries are kept.
 
+## What counts
+
+A word belongs in a dictionary only when all of these hold:
+
+- It is the established name of a theory, method or practice principle, with a native original term and a source that can be located. A name you made up, or a paraphrase that only sounds like a term, does not count.
+- Naming it stands in for a paragraph of steps: the model knows what to do from the name alone. An everyday action ("仔细检查", "分步骤做") is not a magic word, however useful.
+- It is not already in the dictionary under another name. A synonym or a common translation joins the existing entry as an alias; a concept with a different meaning keeps its own entry.
+
+When a word fails one of these, say which and do not add it. Asking what a word means is not a request to add it.
+
 ## The config
 
 Every agent that carries cantrip reads one file: `$XDG_CONFIG_HOME/cantrip/config.json`, or `~/.config/cantrip/config.json` when `XDG_CONFIG_HOME` is unset.
