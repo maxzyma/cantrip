@@ -4,20 +4,17 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Cue, Setup } from '../types'
 import { parseDictionary, toCues } from './dictionary'
 import { offerEval, registerEval } from './eval'
+import { loadConfig } from './config'
 import { MAX_CUES, MIN_SCORE, PRODUCTION_VARIANT, RULES, matchPrompt } from './match'
 
 const cues = atom({ plugin: 'cantrip', key: 'cues' } as const, [] as Cue[])
 const setup = atom({ plugin: 'cantrip', key: 'setup' } as const, null as Setup | null)
+// 本次不提示: the setup notice stays away for the rest of this session.
+const dismissed = atom({ plugin: 'cantrip', key: 'dismissed' } as const, false)
 
-// The /config row of the dictionary option; filled in so the person only types the path.
-const SET_DICTIONARY = '/config cantrip.dictionary='
-
-async function ledgerPath($: EngineInterface, configured: string): Promise<string> {
-  if (configured) return configured
-  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
-
-  return `${(await $.env.get('XDG_CONFIG_HOME')) ?? `${home}/.config`}/cantrip/ledger.jsonl`
-}
+// Filled into the prompt, never sent: the magic-words skill writes the config file from the reply.
+const SET_DICTIONARY = '设置锦囊词典路径：'
+const EDIT_CONFIG = '修改锦囊配置：'
 
 // $.fs has no append: read, then write the file whole. $.fs.write creates the directory.
 async function record($: EngineInterface, file: string, row: Record<string, unknown>) {
@@ -26,13 +23,21 @@ async function record($: EngineInterface, file: string, row: Record<string, unkn
   await $.fs.write(file, `${existing}${line}\n`)
 }
 
-async function suggest($: EngineInterface, dictionary: string, ledger: string, answer: string) {
+async function showSetup($: EngineInterface, state: Setup | null) {
+  const quiet = await read($, dismissed)
+  await update($, setup, () => (state && !quiet ? state : null))
+}
+
+async function suggest($: EngineInterface, answer: string) {
+  const { dictionary, ledger } = await loadConfig($)
+  if (!dictionary) return showSetup($, 'missing')
+  const markdown = await $.fs.read(dictionary).catch(() => undefined)
+  if (markdown === undefined) return showSetup($, 'unreadable')
+  await showSetup($, null)
+
   // No length floor: whether a short turn has anything to match is the model's call ("宁缺毋滥").
   const asked = (await $.session.messages()).findLast(m => m.role === 'user' && m.text.trim())?.text ?? ''
   if (!asked) return update($, cues, () => [])
-
-  const markdown = await $.fs.read(dictionary).catch(() => undefined)
-  if (markdown === undefined) return update($, setup, () => 'unreadable' as const)
   const entries = parseDictionary(markdown)
   const reply = await $.model.complete({
     model: 'haiku',
@@ -43,24 +48,21 @@ async function suggest($: EngineInterface, dictionary: string, ledger: string, a
   const found = reply.isAnswered ? toCues(reply.text, entries, MAX_CUES, MIN_SCORE) : []
   await update($, cues, () => found)
   if (found.length > 0) {
-    await record($, await ledgerPath($, ledger), { event: 'cued', words: found.map(c => ({ name: c.name, score: c.score })) })
+    await record($, ledger, { event: 'cued', words: found.map(c => ({ name: c.name, score: c.score })) })
   }
 }
 
-export const register: Register = (on, options) => {
-  const dictionary = String(options.dictionary ?? '')
-  const ledger = String(options.ledger ?? '')
+export const register: Register = on => {
+  registerEval(on)
 
-  registerEval(on, options)
-
-  // Runs again when the option changes in /config (the module reloads), so a fixed path clears the notice.
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     await offerEval($)
+    const { dictionary } = await loadConfig($)
     const state: Setup | null = !dictionary
       ? 'missing'
       : await $.fs.read(dictionary).then(() => null, () => 'unreadable' as const)
-    await update($, setup, () => state)
+    await showSetup($, state)
 
     return result
   })
@@ -75,10 +77,11 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    if (!dictionary || e.agentId !== undefined || e.reason !== 'answer') return result
-    // After the dispatch resolves, so matching never holds the turn open.
+    if (e.agentId !== undefined || e.reason !== 'answer') return result
+    // After the dispatch resolves, so matching never holds the turn open. The config is read
+    // each turn, so a path set during the session takes effect on the next answer.
     $.clock.after(0, () => {
-      void suggest($, dictionary, ledger, e.answer).catch(() => $.ui.status('cantrip: could not match this turn'))
+      void suggest($, e.answer).catch(() => $.ui.status('cantrip: could not match this turn'))
     })
 
     return result
@@ -91,13 +94,17 @@ export const register: Register = (on, options) => {
     // The brand in its own bold color so it reads as a name, not one more dim label.
     const brand = <Text bold color="remember">锦囊</Text>
     const settings = (
-      <Button key="settings" plain dimColor onPress={() => void $.command.run({ command: 'config' })}>
+      <Button key="settings" plain dimColor onPress={() => void $.prompt.fill({ text: EDIT_CONFIG, mode: 'replace' })}>
         设置
       </Button>
     )
 
     const needed = await read($, setup)
     if (needed) {
+      const quiet = async () => {
+        await update($, dismissed, () => true)
+        await update($, setup, () => null)
+      }
       const fill = async () => {
         await $.prompt.fill({ text: SET_DICTIONARY, mode: 'replace' })
         await update($, setup, () => null)
@@ -110,7 +117,7 @@ export const register: Register = (on, options) => {
           <Button key="set" plain onPress={() => void fill()}>
             设置词典
           </Button>
-          <Button key="later" plain dimColor onPress={() => void update($, setup, () => null)}>
+          <Button key="later" plain dimColor onPress={() => void quiet()}>
             本次不提示
           </Button>
         </Box>
@@ -123,7 +130,7 @@ export const register: Register = (on, options) => {
       await $.ui.copy({ text: cue.call, surface })
       // Filled, never submitted: sending it stays the person's choice.
       await $.prompt.fill({ text: cue.call, mode: 'insert' })
-      await record($, await ledgerPath($, ledger), { event: 'adopted', word: cue.name, listed: cue.listed, score: cue.score })
+      await record($, (await loadConfig($)).ledger, { event: 'adopted', word: cue.name, listed: cue.listed, score: cue.score })
       await update($, cues, () => [])
     }
 

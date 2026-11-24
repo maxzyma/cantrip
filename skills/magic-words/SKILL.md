@@ -1,13 +1,25 @@
 ---
 name: magic-words
-description: Background and rules for AI magic words (方法名, method names used to call a method in a prompt) and the person's magic-word dictionary. Use when looking up, explaining, adding or revising a magic word or a dictionary entry.
+description: Background and rules for AI magic words (方法名, method names used to call a method in a prompt), the person's magic-word dictionary, and the cantrip (锦囊) config that points to it. Use when looking up, explaining, adding or revising a magic word or a dictionary entry, or when asked to set the 锦囊 dictionary path or change the 锦囊 config.
 ---
 
 # AI magic words
 
 A magic word (魔法词) is the established name of a method, used in a prompt in place of explaining the method each time: "用第一性原理审视这个方案" instead of a paragraph of steps. The call is the name plus the task; context the conversation already has is not restated. "Magic word" is a memorable collective name, not an academic theory.
 
-The person keeps their own dictionary: a Markdown file, one `## ` section per word, whose absolute path is the cantrip plugin's `dictionary` option (`/config` row `cantrip.dictionary`; stored under `pluginConfigs.cantrip.options` in Claude Code settings). If it is not set, ask for it. The dictionary is the only place entries are kept.
+The person keeps their own dictionary: a Markdown file, one `## ` section per word. The dictionary is the only place entries are kept.
+
+## The config
+
+Every agent that carries cantrip reads one file: `$XDG_CONFIG_HOME/cantrip/config.json`, or `~/.config/cantrip/config.json` when `XDG_CONFIG_HOME` is unset.
+
+```json
+{ "dictionary": "/absolute/path/to/magic-words.md", "ledger": "/absolute/path/to/ledger.jsonl" }
+```
+
+- `dictionary`: required for cues. `ledger`: optional; absent, `ledger.jsonl` beside the config. The environment variables `CANTRIP_DICTIONARY` and `CANTRIP_LEDGER` override the file.
+- To set or change it: expand `~`, check the dictionary file exists and has `## ` sections, then write the file, keeping keys not being changed. Say what was written. The change applies from the next turn, no restart.
+- If the dictionary path is needed and not set, ask for it.
 
 ## An entry
 

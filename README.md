@@ -1,6 +1,6 @@
 # Cantrip · 锦囊
 
-A Claude Code mod that helps you build a working vocabulary of method names. When a turn ends, it shows above the prompt up to three names from your own dictionary that fit the next turn. Adopting one copies its call sentence and fills the prompt box. Nothing is sent for you, and nothing enters the conversation unless you send it.
+A Claude Code mod, with a skill that Codex carries too, that helps you build a working vocabulary of method names. When a turn ends, it shows above the prompt up to three names from your own dictionary that fit the next turn. Adopting one copies its call sentence and fills the prompt box. Nothing is sent for you, and nothing enters the conversation unless you send it.
 
 The aim is that a name you were cued a few times starts coming to you unprompted. Cues and adoptions are written to a local ledger so that can be measured.
 
@@ -11,20 +11,32 @@ The aim is that a name you were cued a few times starts coming to you unprompted
 
 ## Setup
 
-Install for every session:
+Install it globally (user scope, every project) in each agent you use. The repository is private, so git on this machine must be able to clone it.
 
 ```
-/plugin install cantrip --marketplace maxzyma/cantrip
+claude plugin marketplace add maxzyma/cantrip --scope user
+claude plugin install cantrip@cantrip --scope user
 ```
 
-The repository is private, so git on this machine must be able to clone it. To try a working copy for one session instead: `claude --plugin-dir <path to this folder>`.
+```
+codex plugin marketplace add maxzyma/cantrip
+codex plugin add cantrip@cantrip
+```
 
-Until a dictionary is set, the row above the prompt says so and offers 设置词典, which fills `/config cantrip.dictionary=` for you to complete with the path. The plugin's two options are in `/config`:
+To try a working copy in one Claude session instead: `claude --plugin-dir <path to this folder>`.
 
-| Option | What it is |
+Every agent reads one config file, `~/.config/cantrip/config.json` (`$XDG_CONFIG_HOME/cantrip/config.json` when that is set). It is read each turn, so a change applies on the next answer with no restart.
+
+```json
+{ "dictionary": "/absolute/path/to/magic-words.md" }
+```
+
+| Key | What it is |
 | --- | --- |
-| Dictionary file | Absolute path of a Markdown file with one `## ` section per method name. Empty: no cues. |
-| Ledger file | Absolute path of the JSONL ledger. Empty: `~/.config/cantrip/ledger.jsonl`. |
+| `dictionary` | Absolute path of a Markdown file with one `## ` section per method name. Unset: no cues. |
+| `ledger` | Absolute path of the JSONL ledger. Unset: `ledger.jsonl` beside the config. |
+
+`CANTRIP_DICTIONARY` and `CANTRIP_LEDGER` override the file. Until a dictionary is set, the row above the prompt says so and offers 设置词典, which fills `设置锦囊词典路径：` into the prompt; add the path and send it, and the skill writes the file. Writing the file by hand works the same.
 
 A dictionary section looks like this. The heading may put the sticking point before the name, and the original term in full-width parentheses after it; the call sentence is what an adoption fills in.
 
@@ -43,13 +55,13 @@ After each answer, a row above the prompt may read:
 ```
 
 - 锦囊 leads the row in bold, in its own color, so it reads as the mod's name; everything after it is dim except the method names.
-- Each cue is the sticking point, then the name, then a match score from 0 to 100. Click a cue to adopt it: its call sentence is copied and filled into the prompt, never sent. There are no hotkeys, so typing into the prompt never adopts anything. 设置 opens `/config`.
+- Each cue is the sticking point, then the name, then a match score from 0 to 100. Click a cue to adopt it: its call sentence is copied and filled into the prompt, never sent. There are no hotkeys, so typing into the prompt never adopts anything. 设置 fills `修改锦囊配置：` for you to say what to change.
 - Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 70 or more are shown; when nothing does, there is no row.
 - The score is the model's own estimate, not a measured probability. It sorts and filters the cues.
 - A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model. A name outside the dictionary appears only when nothing listed fits, one at most, marked 清单外，未核实.
 - Cues clear when you send the next prompt.
 
-The plugin also carries one skill, `cantrip:magic-words`: what magic words are, how a dictionary entry is laid out, and the rules for an entry's original term and source. Claude loads it when you look up, explain, add or revise a word.
+The plugin also carries one skill, `magic-words` (`cantrip:magic-words` in Claude Code): what magic words are, how a dictionary entry is laid out, the rules for an entry's original term and source, and the config file. Claude and Codex load it when you look up, explain, add or revise a word, or set the config. Codex has no row above the prompt; it gets the skill and the same config.
 
 ## Not built yet
 

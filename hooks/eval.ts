@@ -1,6 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Entry } from '../types'
+import { loadConfig } from './config'
 import { parseDictionary, toCues } from './dictionary'
 import { MAX_CUES, PRODUCTION_VARIANT, RULES, matchPrompt, type Variant } from './match'
 
@@ -77,10 +78,10 @@ export async function offerEval($: EngineInterface) {
   }
 }
 
-export const registerEval: Register = (on, options) => {
-  const dictionary = String(options.dictionary ?? '')
+export const registerEval: Register = on => {
+  on('command.run', { command: 'cantrip-eval' }, async ($, e) => {
+    const { dictionary } = await loadConfig($)
 
-  on('command.run', { command: 'cantrip-eval' }, async ($, e) => ({
-    text: dictionary ? await evaluate($, dictionary, e.args) : 'cantrip-eval: set the dictionary option first',
-  }))
+    return { text: dictionary ? await evaluate($, dictionary, e.args) : 'cantrip-eval: set the dictionary path first' }
+  })
 }

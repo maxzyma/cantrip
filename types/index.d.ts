@@ -22,6 +22,6 @@ export type Setup = 'missing' | 'unreadable'
 
 declare module 'claude-code' {
   interface PluginState {
-    cantrip: { cues: Cue[]; setup: Setup | null }
+    cantrip: { cues: Cue[]; setup: Setup | null; dismissed: boolean }
   }
 }

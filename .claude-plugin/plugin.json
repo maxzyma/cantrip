@@ -2,19 +2,5 @@
   "name": "cantrip",
   "version": "0.1.0",
   "description": "After each turn, cues the method names that fit the next one. Adopting a cue copies its call and fills the prompt; nothing is sent for you.",
-  "types": "./types/index.d.ts",
-  "userConfig": {
-    "dictionary": {
-      "type": "string",
-      "title": "Dictionary file",
-      "description": "Absolute path of the Markdown dictionary: one `## ` section per method name. Empty: no cues.",
-      "default": ""
-    },
-    "ledger": {
-      "type": "string",
-      "title": "Ledger file",
-      "description": "Absolute path of the JSONL file that records what was cued and what was adopted. Empty: ~/.config/cantrip/ledger.jsonl.",
-      "default": ""
-    }
-  }
+  "types": "./types/index.d.ts"
 }
