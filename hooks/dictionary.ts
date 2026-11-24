@@ -3,6 +3,7 @@ import type { Cue, Entry } from '../types'
 const SECTION = /^## (.+)\n([\s\S]*?)(?=^## |(?![\s\S]))/gm
 // Entries name their call sentence one of these two ways.
 const CALL = /\*\*(?:一句调用|辅助调用示例)\*\*：(.+)/
+const CORE = /\*\*方法内核\*\*：(.+)/
 
 /** `卡点：中文名（Original）` → `中文名`; a heading with no `：` is the name itself. */
 function nameOf(heading: string): string {
@@ -11,26 +12,52 @@ function nameOf(heading: string): string {
   return last.replace(/（.+?）$/, '').replace(/《.*?》/g, '').trim()
 }
 
+/** `卡点：中文名（Original）` → `卡点`. */
+function triggerOf(heading: string): string | undefined {
+  const at = heading.indexOf('：')
+
+  return at > 0 ? heading.slice(0, at).trim() : undefined
+}
+
+function line(pattern: RegExp, body: string): string | undefined {
+  return pattern.exec(body)?.[1]?.trim().replace(/。$/, '') || undefined
+}
+
 export function parseDictionary(markdown: string): Entry[] {
   const entries: Entry[] = []
   for (const [, heading = '', body = ''] of markdown.matchAll(SECTION)) {
     // The template section describes how to add an entry; it is not one.
     if (heading.includes('模板')) continue
     const name = nameOf(heading)
-    const call = CALL.exec(body)?.[1]?.trim().replace(/。$/, '') ?? name
-    entries.push({ heading: heading.trim(), name, call })
+    entries.push({
+      heading: heading.trim(),
+      name,
+      trigger: triggerOf(heading),
+      core: line(CORE, body),
+      call: line(CALL, body) ?? name,
+    })
   }
 
   return entries
 }
 
-type Picked = { listed?: unknown; unlisted?: unknown }
+type Pick = { name: string; score: number }
+type Picked = { picks?: unknown; unlisted?: unknown }
+
+function asPick(value: unknown): Pick | undefined {
+  const v = value as { name?: unknown; score?: unknown } | null
+  if (typeof v?.name !== 'string' || typeof v.score !== 'number') return undefined
+
+  // The list shows `name｜heading`; the model sometimes copies the whole line back.
+  return { name: (v.name.split('｜')[0] ?? '').trim(), score: Math.max(0, Math.min(100, Math.round(v.score))) }
+}
 
 /**
- * Turns the model's reply into cues. A listed name counts only when the
- * dictionary has it; whether a cue is listed is never taken from the model.
+ * Turns the model's reply into cues, best first, those under `minScore` dropped.
+ * A listed name counts only when the dictionary has it; whether a cue is listed is
+ * never taken from the model.
  */
-export function toCues(reply: string, entries: Entry[], max: number): Cue[] {
+export function toCues(reply: string, entries: Entry[], max: number, minScore: number): Cue[] {
   const json = /\{[\s\S]*\}/.exec(reply)?.[0]
   if (!json) return []
   let picked: Picked
@@ -41,16 +68,22 @@ export function toCues(reply: string, entries: Entry[], max: number): Cue[] {
   }
 
   const byName = new Map(entries.map(e => [e.name, e]))
-  const names = Array.isArray(picked.listed) ? picked.listed.filter(n => typeof n === 'string') : []
-  const cues: Cue[] = [...new Set(names)]
-    .flatMap(n => byName.get(n) ?? [])
+  const seen = new Set<string>()
+  const cues: Cue[] = (Array.isArray(picked.picks) ? picked.picks : [])
+    .flatMap(p => asPick(p) ?? [])
+    .filter(p => p.score >= minScore && byName.has(p.name) && !seen.has(p.name) && seen.add(p.name))
+    .sort((a, b) => b.score - a.score)
     .slice(0, max)
-    .map(e => ({ name: e.name, call: e.call, listed: true }))
+    .flatMap(p => {
+      const e = byName.get(p.name)
 
-  const extra = typeof picked.unlisted === 'string' ? picked.unlisted.trim() : ''
+      return e ? [{ name: e.name, call: e.call, listed: true, score: p.score, trigger: e.trigger }] : []
+    })
+
+  const extra = asPick(picked.unlisted)
   // An unlisted name only when the dictionary had nothing: at most one.
-  if (cues.length === 0 && extra && !byName.has(extra)) {
-    cues.push({ name: extra, call: extra, listed: false })
+  if (cues.length === 0 && extra?.name && extra.score >= minScore && !byName.has(extra.name)) {
+    cues.push({ name: extra.name, call: extra.name, listed: false, score: extra.score })
   }
 
   return cues

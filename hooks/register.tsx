@@ -1,26 +1,16 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Cue, Entry } from '../types'
+import type { Cue, Setup } from '../types'
 import { parseDictionary, toCues } from './dictionary'
+import { offerEval, registerEval } from './eval'
+import { MAX_CUES, MIN_SCORE, PRODUCTION_VARIANT, RULES, matchPrompt } from './match'
 
 const cues = atom({ plugin: 'cantrip', key: 'cues' } as const, [] as Cue[])
+const setup = atom({ plugin: 'cantrip', key: 'setup' } as const, null as Setup | null)
 
-const MAX_CUES = 3
-// A prompt this short ("继续", "ok") says too little to match a method to.
-const MIN_PROMPT_CHARS = 12
-const MAX_TEXT_CHARS = 4000
-
-const RULES = `你在帮一位用户积累“方法名”。下面是一轮对话和一份方法清单。
-选出下一轮最适合用的方法，最多 ${MAX_CUES} 个，按贴合程度排序。宁缺毋滥：没有明显合适的就返回空列表。
-只有清单里一个合适的都没有、而你确知一个更贴切的成熟方法时，才在 unlisted 里给出它的中文名称，否则给 null。
-只输出 JSON：{"listed": ["清单里的中文名", ...], "unlisted": "名称" 或 null}`
-
-function matchPrompt(entries: Entry[], asked: string, answer: string): string {
-  const list = entries.map(e => `- ${e.name}｜${e.heading}`).join('\n')
-
-  return `方法清单：\n${list}\n\n用户这一轮说：\n${asked.slice(0, MAX_TEXT_CHARS)}\n\n助手最后回答：\n${answer.slice(-MAX_TEXT_CHARS)}`
-}
+// The /config row of the dictionary option; filled in so the person only types the path.
+const SET_DICTIONARY = '/config cantrip.dictionary='
 
 async function ledgerPath($: EngineInterface, configured: string): Promise<string> {
   if (configured) return configured
@@ -37,26 +27,43 @@ async function record($: EngineInterface, file: string, row: Record<string, unkn
 }
 
 async function suggest($: EngineInterface, dictionary: string, ledger: string, answer: string) {
+  // No length floor: whether a short turn has anything to match is the model's call ("宁缺毋滥").
   const asked = (await $.session.messages()).findLast(m => m.role === 'user' && m.text.trim())?.text ?? ''
-  if (asked.trim().length < MIN_PROMPT_CHARS) return update($, cues, () => [])
+  if (!asked) return update($, cues, () => [])
 
-  const entries = parseDictionary(await $.fs.read(dictionary))
+  const markdown = await $.fs.read(dictionary).catch(() => undefined)
+  if (markdown === undefined) return update($, setup, () => 'unreadable' as const)
+  const entries = parseDictionary(markdown)
   const reply = await $.model.complete({
     model: 'haiku',
     system: RULES,
-    prompt: matchPrompt(entries, asked, answer),
-    maxTokens: 200,
+    prompt: matchPrompt(entries, asked, answer, PRODUCTION_VARIANT),
+    maxTokens: 300,
   })
-  const found = reply.isAnswered ? toCues(reply.text, entries, MAX_CUES) : []
+  const found = reply.isAnswered ? toCues(reply.text, entries, MAX_CUES, MIN_SCORE) : []
   await update($, cues, () => found)
   if (found.length > 0) {
-    await record($, await ledgerPath($, ledger), { event: 'cued', words: found.map(c => c.name) })
+    await record($, await ledgerPath($, ledger), { event: 'cued', words: found.map(c => ({ name: c.name, score: c.score })) })
   }
 }
 
 export const register: Register = (on, options) => {
   const dictionary = String(options.dictionary ?? '')
   const ledger = String(options.ledger ?? '')
+
+  registerEval(on, options)
+
+  // Runs again when the option changes in /config (the module reloads), so a fixed path clears the notice.
+  on('session.start', async ($, e, next) => {
+    const result = await next(e)
+    await offerEval($)
+    const state: Setup | null = !dictionary
+      ? 'missing'
+      : await $.fs.read(dictionary).then(() => null, () => 'unreadable' as const)
+    await update($, setup, () => state)
+
+    return result
+  })
 
   on('prompt.submit', async ($, e, next) => {
     // The cues were for the turn now starting; a new set comes when it ends.
@@ -78,29 +85,57 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const shown = await read($, cues)
-    if (e.props.hasSurvey || shown.length === 0) return next(e)
-
+    if (e.props.hasSurvey) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
+    // Mouse only: no hotkeys, so a digit typed into the prompt is never taken as an adoption.
+    const settings = (
+      <Button key="settings" plain dimColor onPress={() => void $.command.run({ command: 'config' })}>
+        设置
+      </Button>
+    )
+
+    const needed = await read($, setup)
+    if (needed) {
+      const fill = async () => {
+        await $.prompt.fill({ text: SET_DICTIONARY, mode: 'replace' })
+        await update($, setup, () => null)
+      }
+
+      return (
+        <Box gap={2}>
+          <Text dimColor>{needed === 'missing' ? '锦囊：还没设置魔法词词典' : '锦囊：词典文件读不到'}</Text>
+          <Button key="set" plain onPress={() => void fill()}>
+            设置词典
+          </Button>
+          <Button key="later" plain dimColor onPress={() => void update($, setup, () => null)}>
+            本次不提示
+          </Button>
+        </Box>
+      )
+    }
+
+    const shown = await read($, cues)
+    if (shown.length === 0) return next(e)
     const adopt = async (cue: Cue, surface: typeof e.surface) => {
       await $.ui.copy({ text: cue.call, surface })
       // Filled, never submitted: sending it stays the person's choice.
       await $.prompt.fill({ text: cue.call, mode: 'insert' })
-      await record($, await ledgerPath($, ledger), { event: 'adopted', word: cue.name, listed: cue.listed })
+      await record($, await ledgerPath($, ledger), { event: 'adopted', word: cue.name, listed: cue.listed, score: cue.score })
       await update($, cues, () => [])
     }
 
+    // The sticking point leads to the name: recall needs the situation tied to the word.
     return (
-      <Box>
-        <Text dimColor>魔法词 </Text>
-        {shown.map((cue, i) => (
-          <Button
-            key={cue.name}
-            hotkey={String(i + 1)}
-            label={cue.listed ? cue.name : `${cue.name}（清单外，未核实）`}
-            onPress={press => void adopt(cue, press.surface)}
-          />
+      <Box gap={3}>
+        <Text dimColor>锦囊</Text>
+        {shown.map(cue => (
+          <Button key={cue.name} plain onPress={press => void adopt(cue, press.surface)}>
+            {cue.trigger ? <Text dimColor>{cue.trigger} → </Text> : ''}
+            {cue.name}
+            <Text dimColor> {cue.score}{cue.listed ? '' : ' 清单外，未核实'}</Text>
+          </Button>
         ))}
+        {settings}
       </Box>
     )
   })

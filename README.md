@@ -15,7 +15,7 @@ The aim is that a name you were cued a few times starts coming to you unprompted
 claude --plugin-dir <path to this folder>
 ```
 
-Then set two options for the plugin in `/config`:
+Until a dictionary is set, the row above the prompt says so and offers 设置词典, which fills `/config cantrip.dictionary=` for you to complete with the path. The plugin's two options are in `/config`:
 
 | Option | What it is |
 | --- | --- |
@@ -32,11 +32,19 @@ A dictionary section looks like this. The heading may put the sticking point bef
 
 ## What it does
 
-- Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer.
-- A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model.
-- A name outside the dictionary appears only when nothing listed fits, one at most, marked as unverified.
-- Prompts under 12 characters are skipped. Cues clear when you send the next prompt.
-- Press a cue's number after `ctrl+x tab`, or click it, to adopt.
+After each answer, a row above the prompt may read:
+
+```
+锦囊   提前找失败 → 事前验尸 82   检验依赖条件 → 反事实推理 72   设置
+```
+
+- Each cue is the sticking point, then the name, then a match score from 0 to 100. Click a cue to adopt it: its call sentence is copied and filled into the prompt, never sent. There are no hotkeys, so typing into the prompt never adopts anything. 设置 opens `/config`.
+- Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 70 or more are shown; when nothing does, there is no row.
+- The score is the model's own estimate, not a measured probability. It sorts and filters the cues.
+- A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model. A name outside the dictionary appears only when nothing listed fits, one at most, marked 清单外，未核实.
+- Cues clear when you send the next prompt.
+
+The plugin also carries one skill, `cantrip:magic-words`: what magic words are, how a dictionary entry is laid out, and the rules for an entry's original term and source. Claude loads it when you look up, explain, add or revise a word.
 
 ## Not built yet
 
@@ -50,3 +58,11 @@ A dictionary section looks like this. The heading may put the sticking point bef
 claude plugin validate .
 claude plugin test .
 ```
+
+`eval/cases.json` holds fixed turns and the names judged to fit the next one (an empty list: nothing should be cued). To score the matcher on them, five runs each:
+
+```
+CANTRIP_EVAL=1 claude -p --plugin-dir . "/cantrip-eval $PWD/eval/cases.json 5 $PWD/eval/results/<date>.json"
+```
+
+It prints each run's picks with their scores, then hits and precision at score thresholds from 0 to 90. `/cantrip-eval` exists only when `CANTRIP_EVAL` is set.
