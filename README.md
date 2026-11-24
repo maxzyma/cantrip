@@ -35,7 +35,7 @@ A dictionary section looks like this. The heading may put the sticking point bef
 After each answer, a row above the prompt may read:
 
 ```
-锦囊   提前找失败 → 事前验尸 82   检验依赖条件 → 反事实推理 72   设置
+锦囊   提前找失败 → 事前验尸 82分   检验依赖条件 → 反事实推理 72分   设置
 ```
 
 - Each cue is the sticking point, then the name, then a match score from 0 to 100. Click a cue to adopt it: its call sentence is copied and filled into the prompt, never sent. There are no hotkeys, so typing into the prompt never adopts anything. 设置 opens `/config`.
