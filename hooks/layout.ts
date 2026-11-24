@@ -9,7 +9,7 @@ export function cells(text: string): number {
   return [...text].reduce((sum, ch) => sum + ((ch.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1), 0)
 }
 
-export const UNLISTED = ' · 清单外，未核实'
+export const UNLISTED = ' · 新词'
 
 function width({ cue, withTrigger }: Shown): number {
   const trigger = withTrigger && cue.trigger ? cells(cue.trigger) + cells(' → ') : 0

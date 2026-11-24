@@ -60,7 +60,7 @@ A row above the prompt stays up for the whole session. After an answer it may re
 - When you send a prompt, the last cues stay, dimmed and still clickable, until the new turn's are matched.
 - Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 70 or more are shown.
 - The score is the model's own estimate, not a measured probability. It sorts and filters the cues.
-- A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model. A name outside the dictionary appears only when nothing listed fits, one at most, marked 清单外，未核实.
+- A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model. A name outside the dictionary appears only when nothing listed fits, one at most, marked 新词: not in your dictionary, its source not checked.
 
 The plugin also carries one skill, `magic-words` (`cantrip:magic-words` in Claude Code): what magic words are, how a dictionary entry is laid out, the rules for an entry's original term and source, and the config file. Claude and Codex load it when you look up, explain, add or revise a word, or set the config. Codex has no row above the prompt; it gets the skill and the same config.
 
