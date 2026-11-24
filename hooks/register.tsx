@@ -114,6 +114,8 @@ export const register: Register = on => {
     // Other mods share this slot (ponytail's band): draw theirs with ours instead of replacing it.
     const below = await next(e).catch(() => undefined)
     const { Box, Button, Text } = $.ui.resolve(e)
+    // bodyColumns counts terminal cells; a graphical surface draws Buttons wider, so it gets no fixed width.
+    const width = e.surface === 'terminal' ? e.props.bodyColumns : undefined
     const stack = (mine: NonNullable<typeof below>) => (below ? <Box flexDirection="column">{below}{mine}</Box> : mine)
     // Mouse only: no hotkeys, so a digit typed into the prompt is never taken as an adoption.
     const brand = (
@@ -167,7 +169,7 @@ export const register: Register = on => {
 
     // The sticking point leads to the name: recall needs the situation tied to the word.
     return stack(
-      <Box gap={3}>
+      <Box gap={3} width={width}>
         {brand}
         {shown.length === 0 && <Text dimColor>{WHEN_EMPTY[now]}</Text>}
         {shown.map(cue => (
@@ -184,6 +186,8 @@ export const register: Register = on => {
           </Button>
         ))}
         {shown.length > 0 && now === 'matching' && <Text dimColor>{WHEN_EMPTY.matching}</Text>}
+        {/* 设置 at the right edge, as ponytail's controls: its place never moves with the cues. */}
+        <Box flexGrow={1} />
         {settings}
       </Box>
     )
