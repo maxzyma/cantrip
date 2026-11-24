@@ -132,7 +132,7 @@ export const register: Register = (on, options) => {
           <Button key={cue.name} plain onPress={press => void adopt(cue, press.surface)}>
             {cue.trigger ? <Text dimColor>{cue.trigger} → </Text> : ''}
             {cue.name}
-            <Text dimColor> {cue.score}分{cue.listed ? '' : ' 清单外，未核实'}</Text>
+            <Text dimColor> · {cue.score}{cue.listed ? '' : ' · 清单外，未核实'}</Text>
           </Button>
         ))}
         {settings}
