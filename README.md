@@ -11,9 +11,13 @@ The aim is that a name you were cued a few times starts coming to you unprompted
 
 ## Setup
 
+Install for every session:
+
 ```
-claude --plugin-dir <path to this folder>
+/plugin install cantrip --marketplace maxzyma/cantrip
 ```
+
+The repository is private, so git on this machine must be able to clone it. To try a working copy for one session instead: `claude --plugin-dir <path to this folder>`.
 
 Until a dictionary is set, the row above the prompt says so and offers 设置词典, which fills `/config cantrip.dictionary=` for you to complete with the path. The plugin's two options are in `/config`:
 
