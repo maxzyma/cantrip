@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Cue, Setup } from '../types'
+import type { Cue, Phase, Setup } from '../types'
 import { parseDictionary, toCues } from './dictionary'
 import { offerEval, registerEval } from './eval'
 import { loadConfig } from './config'
@@ -9,12 +9,25 @@ import { MAX_CUES, MIN_SCORE, PRODUCTION_VARIANT, RULES, matchPrompt } from './m
 
 const cues = atom({ plugin: 'cantrip', key: 'cues' } as const, [] as Cue[])
 const setup = atom({ plugin: 'cantrip', key: 'setup' } as const, null as Setup | null)
+// Where the row is in the turn cycle; the row stays up in every phase, as a status line does.
+const phase = atom({ plugin: 'cantrip', key: 'phase' } as const, 'waiting' as Phase)
 // 本次不提示: the setup notice stays away for the rest of this session.
 const dismissed = atom({ plugin: 'cantrip', key: 'dismissed' } as const, false)
 
 // Filled into the prompt, never sent: the magic-words skill writes the config file from the reply.
 const SET_DICTIONARY = '设置锦囊词典路径：'
 const EDIT_CONFIG = '修改锦囊配置：'
+
+// A brand color apart from the theme's keys, so no other row shares it; mid luminance reads on light and dark.
+const BRAND_COLOR = '#E0569E'
+
+const WHEN_EMPTY: Record<Phase, string> = {
+  waiting: '回合结束后在这里提示魔法词',
+  running: '本轮结束后匹配',
+  matching: '匹配中…',
+  done: '这轮没有合适的词',
+  adopted: '已填入输入框，发送前可改',
+}
 
 // $.fs has no append: read, then write the file whole. $.fs.write creates the directory.
 async function record($: EngineInterface, file: string, row: Record<string, unknown>) {
@@ -47,6 +60,7 @@ async function suggest($: EngineInterface, answer: string) {
   })
   const found = reply.isAnswered ? toCues(reply.text, entries, MAX_CUES, MIN_SCORE) : []
   await update($, cues, () => found)
+  await update($, phase, () => 'done' as const)
   if (found.length > 0) {
     await record($, ledger, { event: 'cued', words: found.map(c => ({ name: c.name, score: c.score })) })
   }
@@ -68,20 +82,28 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    // The cues were for the turn now starting; a new set comes when it ends.
-    // A failed clear must not hold the prompt back.
-    await update($, cues, () => []).catch(() => undefined)
+    // The last cues stay, dimmed, until this turn's are matched. A failed update must not hold the prompt back.
+    await update($, phase, () => 'running' as const).catch(() => undefined)
 
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    if (e.agentId !== undefined || e.reason !== 'answer') return result
+    if (e.agentId !== undefined) return result
+    if (e.reason !== 'answer') {
+      await update($, phase, () => 'done' as const)
+
+      return result
+    }
+    await update($, phase, () => 'matching' as const)
     // After the dispatch resolves, so matching never holds the turn open. The config is read
     // each turn, so a path set during the session takes effect on the next answer.
     $.clock.after(0, () => {
-      void suggest($, e.answer).catch(() => $.ui.status('cantrip: could not match this turn'))
+      void suggest($, e.answer).catch(async () => {
+        await update($, phase, () => 'done' as const)
+        $.ui.status('cantrip: could not match this turn')
+      })
     })
 
     return result
@@ -89,10 +111,16 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
+    // Other mods share this slot (ponytail's band): draw theirs with ours instead of replacing it.
+    const below = await next(e).catch(() => undefined)
     const { Box, Button, Text } = $.ui.resolve(e)
+    const stack = (mine: NonNullable<typeof below>) => (below ? <Box flexDirection="column">{below}{mine}</Box> : mine)
     // Mouse only: no hotkeys, so a digit typed into the prompt is never taken as an adoption.
-    // The brand in its own bold color so it reads as a name, not one more dim label.
-    const brand = <Text bold color="remember">锦囊</Text>
+    const brand = (
+      <Text>
+        <Text bold color={BRAND_COLOR}>✦</Text> <Text bold>锦囊</Text>
+      </Text>
+    )
     const settings = (
       <Button key="settings" plain dimColor onPress={() => void $.prompt.fill({ text: EDIT_CONFIG, mode: 'replace' })}>
         设置
@@ -110,7 +138,7 @@ export const register: Register = on => {
         await update($, setup, () => null)
       }
 
-      return (
+      return stack(
         <Box gap={2}>
           {brand}
           <Text dimColor>{needed === 'missing' ? '还没设置魔法词词典' : '词典文件读不到'}</Text>
@@ -125,26 +153,37 @@ export const register: Register = on => {
     }
 
     const shown = await read($, cues)
-    if (shown.length === 0) return next(e)
+    const now = await read($, phase)
+    // Cues from the turn before stay pressable while this one runs, drawn dim.
+    const stale = now === 'running' || now === 'matching'
     const adopt = async (cue: Cue, surface: typeof e.surface) => {
       await $.ui.copy({ text: cue.call, surface })
       // Filled, never submitted: sending it stays the person's choice.
       await $.prompt.fill({ text: cue.call, mode: 'insert' })
       await record($, (await loadConfig($)).ledger, { event: 'adopted', word: cue.name, listed: cue.listed, score: cue.score })
       await update($, cues, () => [])
+      await update($, phase, () => 'adopted' as const)
     }
 
     // The sticking point leads to the name: recall needs the situation tied to the word.
-    return (
+    return stack(
       <Box gap={3}>
         {brand}
+        {shown.length === 0 && <Text dimColor>{WHEN_EMPTY[now]}</Text>}
         {shown.map(cue => (
-          <Button key={cue.name} plain onPress={press => void adopt(cue, press.surface)}>
+          <Button
+            key={cue.name}
+            plain
+            dimColor={stale}
+            hover={{ scope: `cantrip:${cue.name}`, underline: true }}
+            onPress={press => void adopt(cue, press.surface)}
+          >
             {cue.trigger ? <Text dimColor>{cue.trigger} → </Text> : ''}
             {cue.name}
             <Text dimColor> · {cue.score}{cue.listed ? '' : ' · 清单外，未核实'}</Text>
           </Button>
         ))}
+        {shown.length > 0 && now === 'matching' && <Text dimColor>{WHEN_EMPTY.matching}</Text>}
         {settings}
       </Box>
     )

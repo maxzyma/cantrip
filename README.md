@@ -48,18 +48,19 @@ A dictionary section looks like this. The heading may put the sticking point bef
 
 ## What it does
 
-After each answer, a row above the prompt may read:
+A row above the prompt stays up for the whole session. After an answer it may read:
 
 ```
-锦囊   提前找失败 → 事前验尸 · 82   检验依赖条件 → 反事实推理 · 72   设置
+✦ 锦囊   提前找失败 → 事前验尸 · 82   检验依赖条件 → 反事实推理 · 72   设置
 ```
 
-- 锦囊 leads the row in bold, in its own color, so it reads as the mod's name; everything after it is dim except the method names.
-- Each cue is the sticking point, then the name, then a match score from 0 to 100. Click a cue to adopt it: its call sentence is copied and filled into the prompt, never sent. There are no hotkeys, so typing into the prompt never adopts anything. 设置 fills `修改锦囊配置：` for you to say what to change.
-- Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 70 or more are shown; when nothing does, there is no row.
+- ✦ 锦囊 leads the row: the star in cantrip's own color, the name in bold. Everything after it is dim except the method names.
+- Each cue is the sticking point, then the name, then a match score from 0 to 100. Click a cue to adopt it: its call sentence is copied and filled into the prompt, never sent. A cue underlines under the pointer. There are no hotkeys, so typing into the prompt never adopts anything. 设置 fills `修改锦囊配置：` for you to say what to change.
+- With no cues the row says where it is: 回合结束后在这里提示魔法词 before the first answer, 本轮结束后匹配 while a turn runs, 匹配中… while matching, 这轮没有合适的词 when nothing scored high enough, 已填入输入框，发送前可改 after an adoption.
+- When you send a prompt, the last cues stay, dimmed and still clickable, until the new turn's are matched.
+- Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 70 or more are shown.
 - The score is the model's own estimate, not a measured probability. It sorts and filters the cues.
 - A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model. A name outside the dictionary appears only when nothing listed fits, one at most, marked 清单外，未核实.
-- Cues clear when you send the next prompt.
 
 The plugin also carries one skill, `magic-words` (`cantrip:magic-words` in Claude Code): what magic words are, how a dictionary entry is laid out, the rules for an entry's original term and source, and the config file. Claude and Codex load it when you look up, explain, add or revise a word, or set the config. Codex has no row above the prompt; it gets the skill and the same config.
 

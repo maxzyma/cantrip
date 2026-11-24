@@ -78,7 +78,7 @@ export async function offerEval($: EngineInterface) {
   }
 }
 
-export const registerEval: Register = on => {
+export const registerEval = (on: Parameters<Register>[0]) => {
   on('command.run', { command: 'cantrip-eval' }, async ($, e) => {
     const { dictionary } = await loadConfig($)
 

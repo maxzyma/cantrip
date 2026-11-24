@@ -20,8 +20,11 @@ export type Cue = { name: string; call: string; listed: boolean; score: number; 
 /** Why the band asks for setup instead of showing cues: no dictionary set, or one that cannot be read. */
 export type Setup = 'missing' | 'unreadable'
 
+/** The row's place in the turn cycle: before any answer, a turn running, matching its answer, matched, a cue adopted. */
+export type Phase = 'waiting' | 'running' | 'matching' | 'done' | 'adopted'
+
 declare module 'claude-code' {
   interface PluginState {
-    cantrip: { cues: Cue[]; setup: Setup | null; dismissed: boolean }
+    cantrip: { cues: Cue[]; setup: Setup | null; dismissed: boolean; phase: Phase }
   }
 }
