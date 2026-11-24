@@ -88,6 +88,8 @@ export const register: Register = (on, options) => {
     if (e.props.hasSurvey) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
     // Mouse only: no hotkeys, so a digit typed into the prompt is never taken as an adoption.
+    // The brand in its own bold color so it reads as a name, not one more dim label.
+    const brand = <Text bold color="remember">锦囊</Text>
     const settings = (
       <Button key="settings" plain dimColor onPress={() => void $.command.run({ command: 'config' })}>
         设置
@@ -103,7 +105,8 @@ export const register: Register = (on, options) => {
 
       return (
         <Box gap={2}>
-          <Text dimColor>{needed === 'missing' ? '锦囊：还没设置魔法词词典' : '锦囊：词典文件读不到'}</Text>
+          {brand}
+          <Text dimColor>{needed === 'missing' ? '还没设置魔法词词典' : '词典文件读不到'}</Text>
           <Button key="set" plain onPress={() => void fill()}>
             设置词典
           </Button>
@@ -127,7 +130,7 @@ export const register: Register = (on, options) => {
     // The sticking point leads to the name: recall needs the situation tied to the word.
     return (
       <Box gap={3}>
-        <Text dimColor>锦囊</Text>
+        {brand}
         {shown.map(cue => (
           <Button key={cue.name} plain onPress={press => void adopt(cue, press.surface)}>
             {cue.trigger ? <Text dimColor>{cue.trigger} → </Text> : ''}

@@ -38,6 +38,7 @@ After each answer, a row above the prompt may read:
 锦囊   提前找失败 → 事前验尸 · 82   检验依赖条件 → 反事实推理 · 72   设置
 ```
 
+- 锦囊 leads the row in bold, in its own color, so it reads as the mod's name; everything after it is dim except the method names.
 - Each cue is the sticking point, then the name, then a match score from 0 to 100. Click a cue to adopt it: its call sentence is copied and filled into the prompt, never sent. There are no hotkeys, so typing into the prompt never adopts anything. 设置 opens `/config`.
 - Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 70 or more are shown; when nothing does, there is no row.
 - The score is the model's own estimate, not a measured probability. It sorts and filters the cues.
