@@ -55,7 +55,7 @@ A row above the prompt stays up for the whole session. After an answer it may re
 ```
 
 - ✦ 锦囊 leads the row: the star in cantrip's own color, the name in bold. Everything after it is dim except the method names.
-- Each cue is the sticking point, then the name, then a match score from 0 to 100. Click a cue to adopt it: its call sentence is copied and filled into the prompt, never sent. A cue underlines under the pointer. There are no hotkeys, so typing into the prompt never adopts anything. 设置, at the right edge, fills `修改锦囊配置：` for you to say what to change.
+- Each cue is the sticking point, then the name, then a match score from 0 to 100. When the terminal is too narrow for the row, sticking points are dropped first, starting from the lowest-ranked cue, then the lowest-ranked cues themselves; one cue always stays, so the row never wraps. Click a cue to adopt it: its call sentence is copied and filled into the prompt, never sent. A cue underlines under the pointer. There are no hotkeys, so typing into the prompt never adopts anything. 设置, at the right edge, fills `修改锦囊配置：` for you to say what to change.
 - With no cues the row says where it is: 回合结束后在这里提示魔法词 before the first answer, 本轮结束后匹配 while a turn runs, 匹配中… while matching, 这轮没有合适的词 when nothing scored high enough, 已填入输入框，发送前可改 after an adoption.
 - When you send a prompt, the last cues stay, dimmed and still clickable, until the new turn's are matched.
 - Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 70 or more are shown.

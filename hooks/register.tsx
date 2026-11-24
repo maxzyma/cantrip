@@ -5,6 +5,7 @@ import type { Cue, Phase, Setup } from '../types'
 import { parseDictionary, toCues } from './dictionary'
 import { offerEval, registerEval } from './eval'
 import { loadConfig } from './config'
+import { UNLISTED, cells, fit } from './layout'
 import { MAX_CUES, MIN_SCORE, PRODUCTION_VARIANT, RULES, matchPrompt } from './match'
 
 const cues = atom({ plugin: 'cantrip', key: 'cues' } as const, [] as Cue[])
@@ -20,6 +21,7 @@ const EDIT_CONFIG = '修改锦囊配置：'
 
 // A brand color apart from the theme's keys, so no other row shares it; mid luminance reads on light and dark.
 const BRAND_COLOR = '#E0569E'
+const GAP = 3
 
 const WHEN_EMPTY: Record<Phase, string> = {
   waiting: '回合结束后在这里提示魔法词',
@@ -167,12 +169,17 @@ export const register: Register = on => {
       await update($, phase, () => 'adopted' as const)
     }
 
-    // The sticking point leads to the name: recall needs the situation tied to the word.
+    // The sticking point leads to the name: recall needs the situation tied to the word. On a narrow
+    // terminal it gives way, then the lowest cues do, so the row never wraps: brand, spacer and 设置 take the rest.
+    const busy = shown.length > 0 && now === 'matching'
+    const fixed = cells('✦ 锦囊') + cells('设置') + GAP + (busy ? cells(WHEN_EMPTY.matching) + GAP : 0)
+    const room = width === undefined ? undefined : width - fixed
+
     return stack(
-      <Box gap={3} width={width}>
+      <Box gap={GAP} width={width}>
         {brand}
         {shown.length === 0 && <Text dimColor>{WHEN_EMPTY[now]}</Text>}
-        {shown.map(cue => (
+        {fit(shown, room, GAP).map(({ cue, withTrigger }) => (
           <Button
             key={cue.name}
             plain
@@ -180,12 +187,12 @@ export const register: Register = on => {
             hover={{ scope: `cantrip:${cue.name}`, underline: true }}
             onPress={press => void adopt(cue, press.surface)}
           >
-            {cue.trigger ? <Text dimColor>{cue.trigger} → </Text> : ''}
+            {withTrigger ? <Text dimColor>{cue.trigger} → </Text> : ''}
             {cue.name}
-            <Text dimColor> · {cue.score}{cue.listed ? '' : ' · 清单外，未核实'}</Text>
+            <Text dimColor> · {cue.score}{cue.listed ? '' : UNLISTED}</Text>
           </Button>
         ))}
-        {shown.length > 0 && now === 'matching' && <Text dimColor>{WHEN_EMPTY.matching}</Text>}
+        {busy && <Text dimColor>{WHEN_EMPTY.matching}</Text>}
         {/* 设置 at the right edge, as ponytail's controls: its place never moves with the cues. */}
         <Box flexGrow={1} />
         {settings}
