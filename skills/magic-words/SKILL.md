@@ -1,6 +1,6 @@
 ---
 name: magic-words
-description: Background and rules for AI magic words (方法名, method names used to call a method in a prompt), the person's magic-word dictionary, and the cantrip (锦囊) config that points to it. Use when looking up, explaining, adding or revising a magic word or a dictionary entry, or when asked to set the 锦囊 dictionary path or change the 锦囊 config.
+description: Background and rules for AI magic words (方法名, method names used to call a method in a prompt), the person's magic-word dictionary, and the cantrip (锦囊) config that points to it. Use when looking up, explaining, adding or revising a magic word or a dictionary entry, or when asked to set the 锦囊 dictionary path or change the 锦囊 config, or how often the words are used.
 ---
 
 # AI magic words
@@ -30,6 +30,20 @@ Every agent that carries cantrip reads one file: `$XDG_CONFIG_HOME/cantrip/confi
 - `dictionary`: required for cues. `ledger`: optional; absent, `ledger.jsonl` beside the config. The environment variables `CANTRIP_DICTIONARY` and `CANTRIP_LEDGER` override the file.
 - To set or change it: expand `~`, check the dictionary file exists and has `## ` sections, then write the file, keeping keys not being changed. Say what was written. The change applies from the next turn, no restart.
 - If the dictionary path is needed and not set, ask for it.
+
+## Usage stats
+
+What the measure is: how often the person names a word unprompted. A prompt sent right after adopting a cantrip cue for that word (same session, within an hour, per the ledger) is counted apart as adopted, not as spontaneous.
+
+When asked how the words are used, run the script that ships beside this skill, at `../../stats/usage.py` from this file's directory:
+
+```
+python3 <plugin>/stats/usage.py scan     # read new session lines (Claude Code and Codex), append hits
+python3 <plugin>/stats/usage.py report   # the table: calls, sessions, adopted, last call, words unused for 60 days
+python3 <plugin>/stats/usage.py check    # entries whose call sentence does not name the entry
+```
+
+It reads the dictionary from the config and keeps its hits and read offsets in `usage/` beside config.json; sessions are only read. The first scan reads every session on the machine and can take minutes. A hit keeps the word, time, session and origin, never the prompt text. Report the table as it comes; a count says a word was used, not that using it helped. Run `check` after adding or revising an entry: an adopted cue fills in the call sentence, so a call that does not name its word teaches another phrase.
 
 ## An entry
 

@@ -1,0 +1,125 @@
+"""Self-check: python3 stats/test_usage.py"""
+import datetime as dt
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import usage
+
+TERMS = usage.load_terms(
+    "## 重新推导：第一性原理（First Principles）\n"
+    "- **原词与出处**：英语\n- **别名**：元推导（习惯说法）、从头推。\n"
+    "## 候选：检查取舍，模糊痕迹理论（Fuzzy-Trace Theory）\n"
+    "## 判断质量参考：ICD 203《分析标准》\n"
+    "## 新词收录模板\n"
+)
+
+
+def claude_line(text, **extra):
+    record = {"type": "user", "sessionId": "s1", "timestamp": "2026-11-01T00:00:00Z",
+              "promptSource": "typed", "message": {"content": text}}
+    return json.dumps({**record, **extra}, ensure_ascii=False) + "\n"
+
+
+class UsageTest(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp())
+        self.project = self.home / ".claude/projects/p"
+        (self.project / "s1/subagents").mkdir(parents=True)
+        (self.home / ".codex").mkdir()
+
+    def test_terms_come_from_headings(self):
+        self.assertEqual(TERMS, {"第一性原理": ["第一性原理", "first principles", "元推导", "从头推"],
+                                 "模糊痕迹理论": ["模糊痕迹理论", "fuzzy-trace theory"],
+                                 "ICD 203": ["icd 203"]})
+
+    def test_origins_exclusions_and_increment(self):
+        main = self.project / "s1.jsonl"
+        main.write_text(
+            claude_line("用第一性原理看这个方案")
+            + claude_line("First Principles again", promptSource="sdk")
+            + claude_line("第一性原理", promptSource="system")
+            + claude_line("第一性原理是否值得作为AI魔法词")
+            + claude_line("<command-name>/x</command-name> 第一性原理")
+            + claude_line("第一性原理" + "长" * usage.MAX_PROMPT_CHARS)
+            + claude_line("第一性原理", toolUseResult={})
+        )
+        (self.project / "s1/subagents/agent-a.jsonl").write_text(claude_line("参照 ICD 203 审查"))
+        (self.home / ".codex/history.jsonl").write_text(
+            json.dumps({"session_id": "c1", "ts": 1794000000, "text": "用模糊痕迹理论检查"}) + "\n")
+        state = {}
+        hits, _ = usage.scan(self.home, TERMS, state, env={})
+        self.assertEqual(sorted((h["product"], h["origin"], h["word"]) for h in hits),
+                         [("claude", "ai", "ICD 203"), ("claude", "auto", "第一性原理"),
+                          ("claude", "user", "第一性原理"), ("codex", "user", "模糊痕迹理论")])
+        self.assertEqual(usage.scan(self.home, TERMS, state, env={})[0], [])  # nothing new
+        with main.open("a") as handle:
+            handle.write(claude_line("再用第一性原理", timestamp="2026-11-02T00:00:00Z") + '{"type": "user", "half')
+        again, _ = usage.scan(self.home, TERMS, state, env={})
+        self.assertEqual(len(again), 1)  # only the appended complete line
+
+        table, stale = usage.summarize(hits + again, TERMS, dt.datetime(2026, 11, 11, tzinfo=dt.timezone.utc))
+        self.assertEqual(len(table["第一性原理"]["user"]), 1)  # same session counts once
+        self.assertEqual(len(table["第一性原理"]["calls"]), 2)
+        doubled, _ = usage.summarize(hits * 2, TERMS, dt.datetime(2026, 11, 11, tzinfo=dt.timezone.utc))
+        self.assertEqual(len(doubled["第一性原理"]["calls"]), 1)  # duplicated records collapse
+        self.assertEqual(stale, ["ICD 203"])  # delegated calls do not count as user use
+
+    def test_a_prompt_cantrip_filled_in_is_not_spontaneous(self):
+        (self.project / "s1.jsonl").write_text(
+            claude_line("用第一性原理审视", timestamp="2026-11-01T00:10:00Z")  # 10 min after adopting
+            + claude_line("再用第一性原理", timestamp="2026-11-01T02:00:00Z")  # past the window
+            + claude_line("用第一性原理", sessionId="s2", timestamp="2026-11-01T00:10:00Z"))  # another session
+        ledger = self.home / ".config/cantrip/ledger.jsonl"
+        ledger.parent.mkdir(parents=True)
+        ledger.write_text('{"at":"2026-11-01T00:00:00.000Z","session":"s1","event":"adopted","word":"第一性原理"}\n'
+                          '{"at":"2026-11-01T00:00:00.000Z","session":"s1","event":"cued","words":[]}\n{"torn')
+        hits, _ = usage.scan(self.home, TERMS, {}, env={})
+        self.assertEqual([(h["session"], h["origin"]) for h in hits], [("s1", "cue"), ("s1", "user"), ("s2", "user")])
+        table, _ = usage.summarize(hits, TERMS, dt.datetime(2026, 11, 11, tzinfo=dt.timezone.utc))
+        self.assertEqual(len(table["第一性原理"]["calls"]), 2)  # the adopted prompt is not a user call
+        self.assertEqual(len(table["第一性原理"]["cue"]), 1)
+
+    def test_ledger_path_follows_cantrip(self):
+        config = self.home / ".config/cantrip"
+        self.assertEqual(usage.ledger_path(self.home, {}), config / "ledger.jsonl")
+        config.mkdir(parents=True)
+        (config / "config.json").write_text('{"ledger": "/x/l.jsonl"}')
+        self.assertEqual(usage.ledger_path(self.home, {}), Path("/x/l.jsonl"))
+        self.assertEqual(usage.ledger_path(self.home, {"CANTRIP_LEDGER": "/y.jsonl"}), Path("/y.jsonl"))
+        self.assertEqual(usage.ledger_path(self.home, {"XDG_CONFIG_HOME": "/xdg"}), Path("/xdg/cantrip/ledger.jsonl"))
+
+    def test_check_finds_calls_that_do_not_name_their_word(self):
+        text = ("## 比较取舍：帕累托最优（Pareto Optimality）\n- **一句调用**：用帕累托分析比较这些方案。\n"
+                "## 跨角色处置：8D 问题解决法（Eight Disciplines）\n- **别名**：8D。\n- **一句调用**：用 8D 处理。\n"
+                "## 新词收录模板\n- **一句调用**：方法名＋任务。\n")
+        self.assertEqual(usage.unnamed_calls(text),
+                         [("比较取舍：帕累托最优（Pareto Optimality）", "用帕累托分析比较这些方案。")])
+
+    def test_store_and_dictionary_default_to_cantrip_config(self):
+        config = self.home / ".config/cantrip"
+        config.mkdir(parents=True)
+        dictionary = self.home / "words.md"
+        dictionary.write_text("## 重新推导：第一性原理（First Principles）\n- **一句调用**：用第一性原理审视。\n")
+        (config / "config.json").write_text(json.dumps({"dictionary": str(dictionary)}))
+        (self.project / "s1.jsonl").write_text(claude_line("用第一性原理看"))
+        self.assertEqual(usage.main(["scan", "--home", str(self.home)], env={}), 0)
+        self.assertTrue((config / "usage/state.json").is_file())
+        self.assertEqual(len(usage.read_hits(config / "usage/data")), 1)
+        self.assertEqual(usage.main(["check", "--home", str(self.home)], env={}), 0)
+        (config / "config.json").write_text("{}")
+        self.assertEqual(usage.main(["report", "--home", str(self.home)], env={}), 2)  # no dictionary: fail, not zero
+
+    def test_unknown_format_fails_loudly(self):
+        (self.project / "s1.jsonl").write_text('{"kind": "renamed"}\n')
+        with self.assertRaises(usage.FormatError):
+            usage.scan(self.home, TERMS, {}, env={})
+        (self.project / "s1.jsonl").unlink()
+        (self.home / ".codex/history.jsonl").write_text('{"id": 1}\n')
+        with self.assertRaises(usage.FormatError):
+            usage.scan(self.home, TERMS, {}, env={})
+
+
+if __name__ == "__main__":
+    unittest.main()

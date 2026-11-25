@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Count how often dictionary method names are invoked in local agent sessions.
+
+scan    read only the bytes appended since the last run, append hits to
+        <data>/<host>.jsonl, print a one-line JSON summary
+report  recompute the table from every <data>/*.jsonl
+check   list dictionary entries whose call sentence does not name the entry
+
+The dictionary and the store default to cantrip's config: its `dictionary`, and
+`usage/` beside config.json. Sessions are only read, never written.
+
+Prompt text is never stored: a hit keeps the word, time, session and origin.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import socket
+import sys
+from pathlib import Path
+
+STALE_DAYS = 60
+# shortcut: a pasted document mentions method names without invoking them, so
+# long prompts are skipped; lower-case substring matching misses paraphrases.
+MAX_PROMPT_CHARS = 2000
+META_TALK = ("魔法词", "magic word")
+# A prompt naming a word cantrip filled in within this long of the adoption was not spontaneous.
+# shortcut: every such prompt in the window counts as adopted, not only the first; fine while adoptions are rare.
+ADOPTED_WINDOW = dt.timedelta(hours=1)
+SECTION = re.compile(r"^## (.+)\n((?:(?!^## ).*\n?)*)", re.M)
+ALIASES = re.compile(r"^- \*\*别名\*\*：(.+)$", re.M)
+
+
+class FormatError(Exception):
+    """A session file no longer looks the way this parser expects."""
+
+
+def load_terms(text):
+    """Map each dictionary entry name to its lower-cased match strings."""
+    terms = {}
+    for heading, body in SECTION.findall(text):
+        if "模板" in heading:
+            continue
+        name = re.split(r"[：，]", heading)[-1].strip()
+        match = re.match(r"(.+?)（(.+?)）$", name)
+        chinese, english = match.groups() if match else (name, None)
+        chinese = re.sub(r"《.*?》", "", chinese).strip()
+        listed = ALIASES.search(body)
+        aliases = re.sub(r"（.*?）|。", "", listed.group(1)).split("、") if listed else []
+        terms[chinese] = [t.strip().lower() for t in (chinese, english, *aliases) if t and t.strip()]
+    if not terms:
+        raise FormatError("no entries parsed from the dictionary")
+    return terms
+
+
+def find_words(prompt, terms):
+    if len(prompt) > MAX_PROMPT_CHARS or prompt.lstrip().startswith("<"):
+        return []
+    low = prompt.lower()
+    if any(marker in low for marker in META_TALK):
+        return []
+    return [word for word, needles in terms.items() if any(n in low for n in needles)]
+
+
+def new_lines(path, state):
+    """Yield complete lines appended since the stored offset, then advance it."""
+    key, size = str(path), path.stat().st_size
+    offset = state.get(key, 0)
+    if size < offset:
+        offset = 0
+    if size == offset:
+        return
+    with path.open("rb") as handle:
+        handle.seek(offset)
+        chunk = handle.read()
+    end = chunk.rfind(b"\n") + 1  # a half-written last line waits for the next run
+    state[key] = offset + end
+    for raw in chunk[:end].splitlines():
+        if raw.strip():
+            yield raw.decode("utf-8", "replace")
+
+
+def claude_prompts(path, lines):
+    """Yield (timestamp, session, origin, text) for prompts in a Claude Code file."""
+    delegated = "subagents" in path.parts
+    seen = recognized = 0
+    for line in lines:
+        seen += 1
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if "type" not in record:
+            continue
+        recognized += 1
+        if record["type"] != "user" or record.get("isMeta") or "toolUseResult" in record:
+            continue
+        content = (record.get("message") or {}).get("content")
+        if isinstance(content, list):
+            if any(block.get("type") == "tool_result" for block in content):
+                continue
+            content = " ".join(block.get("text", "") for block in content)
+        if not isinstance(content, str):
+            continue
+        source = record.get("promptSource")
+        if source == "system":
+            continue
+        origin = "ai" if delegated else "auto" if source == "sdk" else "user"
+        yield record.get("timestamp", ""), record.get("sessionId", path.stem), origin, content
+    if seen and not recognized:
+        raise FormatError(f"no known records in {path}")
+
+
+def codex_prompts(path, lines):
+    """Yield prompts from Codex history.jsonl, which holds user-typed text only."""
+    for line in lines:
+        try:
+            record = json.loads(line)
+            stamp = dt.datetime.fromtimestamp(record["ts"], dt.timezone.utc)
+            yield stamp.isoformat(), record["session_id"], "user", record["text"]
+        except (ValueError, KeyError, TypeError) as error:
+            raise FormatError(f"unexpected line in {path}: {error!r}") from error
+
+
+def parse_time(stamp):
+    return dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def config_dir(home, env):
+    return (Path(env["XDG_CONFIG_HOME"]) if env.get("XDG_CONFIG_HOME") else home / ".config") / "cantrip"
+
+
+def setting(home, env, key):
+    """A cantrip setting as cantrip resolves it (hooks/config.ts): CANTRIP_<KEY>, then config.json; '' when unset."""
+    value = env.get(f"CANTRIP_{key.upper()}", "").strip()
+    if value:
+        return value
+    try:
+        value = json.loads((config_dir(home, env) / "config.json").read_text()).get(key)
+    except (OSError, ValueError, AttributeError):
+        value = None
+    return value.strip() if isinstance(value, str) else ""
+
+
+def ledger_path(home, env):
+    """cantrip's ledger; beside config.json when unset."""
+    return Path(setting(home, env, "ledger") or config_dir(home, env) / "ledger.jsonl")
+
+
+def adoptions(path):
+    """(session, word, time) for each word adopted from a cantrip cue; none without a ledger."""
+    try:
+        text = path.read_text()
+    except FileNotFoundError:
+        return []
+    found = []
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+            if row.get("event") == "adopted":
+                found.append((row["session"], row["word"], parse_time(row["at"])))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue  # a line torn by a crash is no adoption
+    return found
+
+
+def adopted(hit, taken):
+    """A user prompt naming a word adopted in the same session shortly before."""
+    if hit["origin"] != "user" or not taken:
+        return False
+    at = parse_time(hit["ts"])
+    return any(session == hit["session"] and word == hit["word"] and dt.timedelta(0) <= at - when <= ADOPTED_WINDOW
+               for session, word, when in taken)
+
+
+def scan(home, terms, state, env=None):
+    """Return (hits, files_read); mutates state offsets. Origin `cue` marks a prompt cantrip filled in."""
+    taken = adoptions(ledger_path(home, os.environ if env is None else env))
+    sources = [("claude", p, claude_prompts) for p in sorted((home / ".claude/projects").rglob("*.jsonl"))]
+    history = home / ".codex/history.jsonl"
+    if history.is_file():
+        sources.append(("codex", history, codex_prompts))
+    if not sources:
+        raise FormatError(f"no session files under {home}")
+    hits, files_read = [], 0
+    for product, path, parser in sources:
+        lines = list(new_lines(path, state))
+        if not lines:
+            continue
+        files_read += 1
+        for stamp, session, origin, text in parser(path, lines):
+            for word in find_words(text, terms):
+                hit = {"ts": stamp, "product": product, "session": session, "origin": origin, "word": word}
+                hits.append({**hit, "origin": "cue"} if adopted(hit, taken) else hit)
+    return hits, files_read
+
+
+def summarize(hits, terms, now):
+    """Per word: distinct sessions by origin, distinct user calls, last user call."""
+    table = {word: {"user": set(), "ai": set(), "auto": set(), "cue": set(), "calls": set(), "last": ""}
+             for word in terms}
+    for hit in hits:
+        row = table.get(hit["word"])
+        if row is None:  # entry since renamed or removed
+            continue
+        row[hit["origin"]].add(hit["session"])
+        if hit["origin"] == "user":
+            # a session resumed from another directory repeats its records in a second file
+            row["calls"].add((hit["session"], hit["ts"]))
+            row["last"] = max(row["last"], hit["ts"][:10])
+    cutoff = (now - dt.timedelta(days=STALE_DAYS)).date().isoformat()
+    stale = [word for word, row in table.items() if row["last"] < cutoff]
+    return table, stale
+
+
+def read_hits(data_dir):
+    hits = []
+    for path in sorted(data_dir.glob("*.jsonl")):
+        hits += [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    return hits
+
+
+def unnamed_calls(text):
+    """(heading, call) for each entry whose call sentence names neither the entry nor an alias.
+
+    Adopting a cue fills the call in, so such a call teaches another phrase and is never counted."""
+    missing = []
+    for match in SECTION.finditer(text):
+        call = re.search(r"\*\*一句调用\*\*：(.+)", match.group(2))
+        if call and "模板" not in match.group(1) and not find_words(call.group(1), load_terms(match.group(0))):
+            missing.append((match.group(1), call.group(1)))
+    return missing
+
+
+def main(argv=None, env=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("command", choices=["scan", "report", "check"])
+    parser.add_argument("--home", type=Path, default=Path.home())
+    parser.add_argument("--dictionary", type=Path, help="default: cantrip's dictionary")
+    parser.add_argument("--data", type=Path, help="default: usage/data beside cantrip's config.json")
+    parser.add_argument("--state", type=Path, help="default: usage/state.json beside cantrip's config.json")
+    args = parser.parse_args(argv)
+    env = os.environ if env is None else env
+    # Each store keeps its own read offsets; two stores never share one, so neither double-counts.
+    store = config_dir(args.home, env) / "usage"
+    data, state_file = args.data or store / "data", args.state or store / "state.json"
+    dictionary = args.dictionary or Path(setting(args.home, env, "dictionary") or "")
+    now = dt.datetime.now(dt.timezone.utc)
+    try:
+        if not dictionary.is_file():
+            raise FormatError("no dictionary: set it in cantrip's config, or pass --dictionary")
+        text = dictionary.read_text()
+        if args.command == "check":
+            missing = unnamed_calls(text)
+            for heading, call in missing:
+                print(f"{heading}：{call}")
+            return 1 if missing else 0
+        terms = load_terms(text)
+        if args.command == "scan":
+            state = json.loads(state_file.read_text()) if state_file.is_file() else {}
+            hits, files_read = scan(args.home, terms, state, env)
+            data.mkdir(parents=True, exist_ok=True)
+            if hits:
+                with (data / f"{socket.gethostname().split('.')[0]}.jsonl").open("a") as out:
+                    out.writelines(json.dumps(h, ensure_ascii=False) + "\n" for h in hits)
+            # offsets are saved after the hits, so a crash re-reads instead of losing data
+            state_file.parent.mkdir(parents=True, exist_ok=True)
+            state_file.write_text(json.dumps(state))
+            _, stale = summarize(read_hits(data), terms, now)
+            print(json.dumps({"files": files_read, "hits": len(hits), "stale": stale},
+                             ensure_ascii=False))
+        else:
+            table, stale = summarize(read_hits(data), terms, now)
+            print("| 词 | 用户调用次数 | 用户会话数 | 锦囊采纳会话 | AI 委派会话 | 自动任务会话 | 最近用户调用 |\n"
+                  "|---|---|---|---|---|---|---|")
+            for word, row in sorted(table.items(), key=lambda item: -len(item[1]["calls"])):
+                print(f"| {word} | {len(row['calls'])} | {len(row['user'])} | {len(row['cue'])} | {len(row['ai'])} "
+                      f"| {len(row['auto'])} "
+                      f"| {row['last'] or '无'} |")
+            print(f"\n{STALE_DAYS} 天内无用户调用：{'、'.join(stale) or '无'}")
+    except (FormatError, OSError, ValueError) as error:
+        print(f"magic-words-usage failed: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

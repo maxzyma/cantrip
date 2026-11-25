@@ -64,6 +64,16 @@ A row above the prompt stays up for the whole session. After an answer it may re
 
 The plugin also carries one skill, `magic-words` (`cantrip:magic-words` in Claude Code): what magic words are, how a dictionary entry is laid out, the rules for an entry's original term and source, and the config file. Claude and Codex load it when you look up, explain, add or revise a word, or set the config. Codex has no row above the prompt; it gets the skill and the same config.
 
+## Usage stats
+
+`stats/usage.py` counts how often each dictionary word appears in what you typed, in Claude Code (`~/.claude/projects`) and Codex (`~/.codex/history.jsonl`). A prompt you sent right after adopting a cue for that word is counted apart, so the measure stays spontaneous use. Ask either agent how your words are used and the skill runs it, or run it yourself:
+
+```
+python3 stats/usage.py scan && python3 stats/usage.py report
+```
+
+Hits and read offsets live in `usage/` beside config.json; sessions are only read, and no prompt text is stored. `--dictionary`, `--data` and `--state` point it elsewhere, so a second store (a scheduled job, say) keeps its own offsets and never double-counts this one. `python3 stats/usage.py check` lists entries whose call sentence does not name the entry. It needs Python 3.
+
 ## Not built yet
 
 - Skipping names you already use unprompted, and preferring names long unused.
@@ -75,6 +85,7 @@ The plugin also carries one skill, `magic-words` (`cantrip:magic-words` in Claud
 ```
 claude plugin validate .
 claude plugin test .
+python3 stats/test_usage.py
 ```
 
 `eval/cases.json` holds fixed turns and the names judged to fit the next one (an empty list: nothing should be cued). To score the matcher on them, five runs each:
