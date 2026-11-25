@@ -27,9 +27,9 @@ Every agent that carries cantrip reads one file: `$XDG_CONFIG_HOME/cantrip/confi
 { "dictionary": "/absolute/path/to/magic-words.md", "ledger": "/absolute/path/to/ledger.jsonl" }
 ```
 
-- `dictionary`: required for cues. `ledger`: optional; absent, `ledger.jsonl` beside the config. The environment variables `CANTRIP_DICTIONARY` and `CANTRIP_LEDGER` override the file.
+- `dictionary`: optional; absent, the starter dictionary that ships beside this skill, at `../../dictionary/starter.md` from this file's directory. A dictionary that is set is used alone. To change starter entries, copy the file outside the plugin first and set `dictionary` to the copy: an update replaces the plugin's own file. `ledger`: optional; absent, `ledger.jsonl` beside the config. The environment variables `CANTRIP_DICTIONARY` and `CANTRIP_LEDGER` override the file.
 - To set or change it: expand `~`, check the dictionary file exists and has `## ` sections, then write the file, keeping keys not being changed. Say what was written. The change applies from the next turn, no restart.
-- If the dictionary path is needed and not set, ask for it.
+- To add or revise an entry while no dictionary is set, offer that copy first; do not edit the starter file in place.
 
 ## Usage stats
 

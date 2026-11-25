@@ -45,7 +45,6 @@ async function showSetup($: EngineInterface, state: Setup | null) {
 
 async function suggest($: EngineInterface, answer: string) {
   const { dictionary, ledger } = await loadConfig($)
-  if (!dictionary) return showSetup($, 'missing')
   const markdown = await $.fs.read(dictionary).catch(() => undefined)
   if (markdown === undefined) return showSetup($, 'unreadable')
   await showSetup($, null)
@@ -75,9 +74,7 @@ export const register: Register = on => {
     const result = await next(e)
     await offerEval($)
     const { dictionary } = await loadConfig($)
-    const state: Setup | null = !dictionary
-      ? 'missing'
-      : await $.fs.read(dictionary).then(() => null, () => 'unreadable' as const)
+    const state: Setup | null = await $.fs.read(dictionary).then(() => null, () => 'unreadable' as const)
     await showSetup($, state)
 
     return result
@@ -145,7 +142,7 @@ export const register: Register = on => {
       return stack(
         <Box gap={2}>
           {brand}
-          <Text dimColor>{needed === 'missing' ? '还没设置魔法词词典' : '词典文件读不到'}</Text>
+          <Text dimColor>词典文件读不到</Text>
           <Button key="set" plain onPress={() => void fill()}>
             设置词典
           </Button>

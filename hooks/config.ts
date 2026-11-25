@@ -2,7 +2,8 @@ import type { EngineInterface } from 'claude-code'
 
 /**
  * One config file for every agent that carries cantrip, read each time it is needed so
- * an edit applies on the next turn. An environment variable wins over the file.
+ * an edit applies on the next turn. An environment variable wins over the file; with no dictionary
+ * set, the starter one the plugin ships is used.
  */
 export type Config = { dictionary: string; ledger: string }
 
@@ -29,8 +30,10 @@ export async function loadConfig($: EngineInterface): Promise<Config> {
   const dir = configDir(await $.env.get('XDG_CONFIG_HOME'), (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')))
   const text = await $.fs.read(`${dir}/config.json`).catch(() => undefined)
 
-  return parseConfig(text, dir, {
+  const config = parseConfig(text, dir, {
     dictionary: await $.env.get('CANTRIP_DICTIONARY'),
     ledger: await $.env.get('CANTRIP_LEDGER'),
   })
+
+  return config.dictionary ? config : { ...config, dictionary: `${$.plugin.root}/dictionary/starter.md` }
 }

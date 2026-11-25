@@ -1,6 +1,6 @@
 # Cantrip · 锦囊
 
-A Claude Code mod, with a skill that Codex carries too, that helps you build a working vocabulary of method names. When a turn ends, it shows above the prompt up to three names from your own dictionary that fit the next turn. Adopting one copies the name and fills its call sentence into the prompt box. Nothing is sent for you, and nothing enters the conversation unless you send it.
+A Claude Code mod, with a skill that Codex carries too, that helps you build a working vocabulary of method names. When a turn ends, it shows above the prompt up to three names from your dictionary that fit the next turn. Adopting one copies the name and fills its call sentence into the prompt box. Nothing is sent for you, and nothing enters the conversation unless you send it.
 
 The aim is that a name you were cued a few times starts coming to you unprompted. Cues and adoptions are written to a local ledger so that can be measured.
 
@@ -11,7 +11,7 @@ The aim is that a name you were cued a few times starts coming to you unprompted
 
 ## Setup
 
-Install it globally (user scope, every project) in each agent you use. The repository is private, so git on this machine must be able to clone it.
+Install it globally (user scope, every project) in each agent you use.
 
 ```
 claude plugin marketplace add maxzyma/cantrip --scope user
@@ -33,10 +33,12 @@ Every agent reads one config file, `~/.config/cantrip/config.json` (`$XDG_CONFIG
 
 | Key | What it is |
 | --- | --- |
-| `dictionary` | Absolute path of a Markdown file with one `## ` section per method name. Unset: no cues. |
+| `dictionary` | Absolute path of a Markdown file with one `## ` section per method name. Unset: the starter dictionary that ships with cantrip. |
 | `ledger` | Absolute path of the JSONL ledger. Unset: `ledger.jsonl` beside the config. |
 
-`CANTRIP_DICTIONARY` and `CANTRIP_LEDGER` override the file. Until a dictionary is set, the row above the prompt says so and offers 设置词典, which fills `设置锦囊词典路径：` into the prompt; add the path and send it, and the skill writes the file. Writing the file by hand works the same.
+`CANTRIP_DICTIONARY` and `CANTRIP_LEDGER` override the file. When the dictionary cannot be read, the row above the prompt says so and offers 设置词典, which fills `设置锦囊词典路径：` into the prompt; add the path and send it, and the skill writes the file. Writing the file by hand works the same.
+
+The starter dictionary, `dictionary/starter.md`, holds 22 method names, each with its original term and a source that was opened and read, in Chinese. It works with no config at all. To change its entries, copy it outside the plugin folder first and point `dictionary` at the copy: an update replaces the plugin's own file. A dictionary you set is used alone; the two are never merged.
 
 A dictionary section looks like this. The heading may put the sticking point before the name, and the original term in full-width parentheses after it; the call sentence is what an adoption fills in.
 
@@ -78,7 +80,6 @@ Hits and read offsets live in `usage/` beside config.json; sessions are only rea
 
 - Skipping names you already use unprompted, and preferring names long unused.
 - Writing a full, source-checked dictionary entry when an unlisted name is adopted.
-- A small bundled dictionary for people who have none.
 
 ## Development
 
@@ -95,3 +96,7 @@ CANTRIP_EVAL=1 claude -p --plugin-dir . "/cantrip-eval $PWD/eval/cases.json 5 $P
 ```
 
 It prints each run's picks with their scores, then hits and precision at score thresholds from 0 to 90. `/cantrip-eval` exists only when `CANTRIP_EVAL` is set.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

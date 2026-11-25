@@ -82,6 +82,6 @@ export const registerEval = (on: Parameters<Register>[0]) => {
   on('command.run', { command: 'cantrip-eval' }, async ($, e) => {
     const { dictionary } = await loadConfig($)
 
-    return { text: dictionary ? await evaluate($, dictionary, e.args) : 'cantrip-eval: set the dictionary path first' }
+    return { text: await evaluate($, dictionary, e.args) }
   })
 }

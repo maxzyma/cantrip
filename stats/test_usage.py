@@ -109,7 +109,9 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(len(usage.read_hits(config / "usage/data")), 1)
         self.assertEqual(usage.main(["check", "--home", str(self.home)], env={}), 0)
         (config / "config.json").write_text("{}")
-        self.assertEqual(usage.main(["report", "--home", str(self.home)], env={}), 2)  # no dictionary: fail, not zero
+        self.assertEqual(usage.main(["check", "--home", str(self.home)], env={}), 0)  # none set: the starter one
+        (config / "config.json").write_text(json.dumps({"dictionary": str(self.home / "gone.md")}))
+        self.assertEqual(usage.main(["report", "--home", str(self.home)], env={}), 2)  # unreadable: fail, not zero
 
     def test_unknown_format_fails_loudly(self):
         (self.project / "s1.jsonl").write_text('{"kind": "renamed"}\n')

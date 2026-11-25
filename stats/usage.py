@@ -6,8 +6,8 @@ scan    read only the bytes appended since the last run, append hits to
 report  recompute the table from every <data>/*.jsonl
 check   list dictionary entries whose call sentence does not name the entry
 
-The dictionary and the store default to cantrip's config: its `dictionary`, and
-`usage/` beside config.json. Sessions are only read, never written.
+The dictionary and the store default to cantrip's config: its `dictionary` (else the
+starter one cantrip ships), and `usage/` beside config.json. Sessions are only read, never written.
 
 Prompt text is never stored: a hit keeps the word, time, session and origin.
 """
@@ -28,6 +28,7 @@ META_TALK = ("魔法词", "magic word")
 # A prompt naming a word cantrip filled in within this long of the adoption was not spontaneous.
 # shortcut: every such prompt in the window counts as adopted, not only the first; fine while adoptions are rare.
 ADOPTED_WINDOW = dt.timedelta(hours=1)
+STARTER = Path(__file__).resolve().parent.parent / "dictionary" / "starter.md"
 SECTION = re.compile(r"^## (.+)\n((?:(?!^## ).*\n?)*)", re.M)
 ALIASES = re.compile(r"^- \*\*别名\*\*：(.+)$", re.M)
 
@@ -245,11 +246,12 @@ def main(argv=None, env=None):
     # Each store keeps its own read offsets; two stores never share one, so neither double-counts.
     store = config_dir(args.home, env) / "usage"
     data, state_file = args.data or store / "data", args.state or store / "state.json"
-    dictionary = args.dictionary or Path(setting(args.home, env, "dictionary") or "")
+    configured = setting(args.home, env, "dictionary")
+    dictionary = args.dictionary or (Path(configured) if configured else STARTER)
     now = dt.datetime.now(dt.timezone.utc)
     try:
         if not dictionary.is_file():
-            raise FormatError("no dictionary: set it in cantrip's config, or pass --dictionary")
+            raise FormatError(f"dictionary not found: {dictionary}")
         text = dictionary.read_text()
         if args.command == "check":
             missing = unnamed_calls(text)
