@@ -161,7 +161,7 @@ export const register: Register = on => {
     // Cues from the turn before stay pressable while this one runs, drawn dim.
     const stale = now === 'running' || now === 'matching'
     const adopt = async (cue: Cue, surface: typeof e.surface) => {
-      await $.ui.copy({ text: cue.call, surface })
+      await $.ui.copy({ text: cue.name, surface })
       // Filled, never submitted: sending it stays the person's choice.
       await $.prompt.fill({ text: cue.call, mode: 'insert' })
       await record($, (await loadConfig($)).ledger, { event: 'adopted', word: cue.name, listed: cue.listed, score: cue.score })
