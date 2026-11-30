@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "cantrip",
-  "description": "Cantrip · 锦囊: cues method names from your own dictionary after each turn.",
+  "description": "Cantrip · 锦囊: cues method names from your dictionary after each turn.",
   "owner": {
     "name": "Mazy",
     "url": "https://github.com/maxzyma"
@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "cantrip",
-      "description": "After each turn, cues the method names that fit the next one. Adopting a cue copies its call and fills the prompt; nothing is sent for you.",
+      "description": "After each turn, cues the method names that fit the next one. Adopting a cue copies its name and fills its call sentence into the prompt; nothing is sent for you.",
       "source": "./",
       "category": "productivity"
     }
