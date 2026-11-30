@@ -92,7 +92,7 @@ claude plugin test .
 python3 stats/test_usage.py
 ```
 
-`eval/cases.json` holds fixed turns and the names judged to fit the next one (an empty list: nothing should be cued). To score the matcher on them, five runs each:
+`eval/cases.json` holds fixed turns and the names from the starter dictionary judged to fit the next one (an empty list: nothing should be cued). The eval always scores against the starter dictionary, whatever dictionary is configured, so its results can be reproduced from this repository. To score the matcher on them, five runs each:
 
 ```
 CANTRIP_EVAL=1 claude -p --plugin-dir . "/cantrip-eval $PWD/eval/cases.json 5 $PWD/eval/results/<date>.json"

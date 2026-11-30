@@ -1,7 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Entry } from '../types'
-import { loadConfig } from './config'
 import { parseDictionary, toCues } from './dictionary'
 import { MAX_CUES, PRODUCTION_VARIANT, RULES, matchPrompt, type Variant } from './match'
 
@@ -80,8 +79,7 @@ export async function offerEval($: EngineInterface) {
 
 export const registerEval = (on: Parameters<Register>[0]) => {
   on('command.run', { command: 'cantrip-eval' }, async ($, e) => {
-    const { dictionary } = await loadConfig($)
-
-    return { text: await evaluate($, dictionary, e.args) }
+    // The cases were judged against the starter dictionary, so they are scored on it whatever is configured.
+    return { text: await evaluate($, `${$.plugin.root}/dictionary/starter.md`, e.args) }
   })
 }
