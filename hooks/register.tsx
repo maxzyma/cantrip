@@ -2,10 +2,10 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Cue, Phase, Setup } from '../types'
-import { parseDictionary, toCues } from './dictionary'
+import { candidatesOf, parseDictionary, sectionOf, toCues, withSection } from './dictionary'
 import { offerEval, registerEval } from './eval'
-import { loadConfig } from './config'
-import { UNLISTED, cells, fit } from './layout'
+import { loadConfig, type Config } from './config'
+import { cells, fit, marker } from './layout'
 import { MAX_CUES, MIN_SCORE, PRODUCTION_VARIANT, RULES, matchPrompt } from './match'
 
 const cues = atom({ plugin: 'cantrip', key: 'cues' } as const, [] as Cue[])
@@ -29,6 +29,7 @@ const WHEN_EMPTY: Record<Phase, string> = {
   matching: '匹配中…',
   done: '这轮没有合适的词',
   adopted: '已填入输入框，发送前可改',
+  added: '已加入词典，调用句已填入输入框',
 }
 
 // $.fs has no append: read, then write the file whole. $.fs.write creates the directory.
@@ -38,13 +39,33 @@ async function record($: EngineInterface, file: string, row: Record<string, unkn
   await $.fs.write(file, `${existing}${line}\n`)
 }
 
+/**
+ * Adopting a starter cue is choosing the word: its starter section goes into the person's dictionary as written.
+ * Read first and written whole; nothing is written when either file cannot be read or the word is already there.
+ */
+async function addFromStarter($: EngineInterface, { dictionary, starter }: Config, name: string): Promise<boolean> {
+  try {
+    if (!starter) return false
+    const [markdown, starterText] = await Promise.all([$.fs.read(dictionary), $.fs.read(starter)])
+    const section = sectionOf(starterText, name)
+    if (!section || sectionOf(markdown, name)) return false
+    await $.fs.write(dictionary, withSection(markdown, section))
+
+    return true
+  } catch {
+    $.ui.status(`cantrip: could not add ${name} to the dictionary`)
+
+    return false
+  }
+}
+
 async function showSetup($: EngineInterface, state: Setup | null) {
   const quiet = await read($, dismissed)
   await update($, setup, () => (state && !quiet ? state : null))
 }
 
 async function suggest($: EngineInterface, answer: string) {
-  const { dictionary, ledger } = await loadConfig($)
+  const { dictionary, ledger, seen, starter } = await loadConfig($)
   const markdown = await $.fs.read(dictionary).catch(() => undefined)
   if (markdown === undefined) return showSetup($, 'unreadable')
   await showSetup($, null)
@@ -53,13 +74,16 @@ async function suggest($: EngineInterface, answer: string) {
   const asked = (await $.session.messages()).findLast(m => m.role === 'user' && m.text.trim())?.text ?? ''
   if (!asked) return update($, cues, () => [])
   const entries = parseDictionary(markdown)
+  // A starter that cannot be read only means no candidates this turn.
+  const starterText = starter ? await $.fs.read(starter).catch(() => '') : ''
+  const candidates = candidatesOf(parseDictionary(starterText), entries, seen)
   const reply = await $.model.complete({
     model: 'haiku',
     system: RULES,
-    prompt: matchPrompt(entries, asked, answer, PRODUCTION_VARIANT),
+    prompt: matchPrompt(entries, asked, answer, PRODUCTION_VARIANT, candidates),
     maxTokens: 300,
   })
-  const found = reply.isAnswered ? toCues(reply.text, entries, MAX_CUES, MIN_SCORE) : []
+  const found = reply.isAnswered ? toCues(reply.text, entries, MAX_CUES, MIN_SCORE, candidates) : []
   await update($, cues, () => found)
   await update($, phase, () => 'done' as const)
   if (found.length > 0) {
@@ -161,9 +185,11 @@ export const register: Register = on => {
       await $.ui.copy({ text: cue.name, surface })
       // Filled, never submitted: sending it stays the person's choice.
       await $.prompt.fill({ text: cue.call, mode: 'insert' })
-      await record($, (await loadConfig($)).ledger, { event: 'adopted', word: cue.name, listed: cue.listed, score: cue.score })
+      const config = await loadConfig($)
+      await record($, config.ledger, { event: 'adopted', word: cue.name, listed: cue.listed, score: cue.score })
+      const added = cue.starter ? await addFromStarter($, config, cue.name) : false
       await update($, cues, () => [])
-      await update($, phase, () => 'adopted' as const)
+      await update($, phase, () => (added ? 'added' : 'adopted') as Phase)
     }
 
     // The sticking point leads to the name: recall needs the situation tied to the word. On a narrow
@@ -186,7 +212,7 @@ export const register: Register = on => {
           >
             {withTrigger ? <Text dimColor>{cue.trigger} → </Text> : ''}
             {cue.name}
-            <Text dimColor> · {cue.score}{cue.listed ? '' : UNLISTED}</Text>
+            <Text dimColor> · {cue.score}{marker(cue)}</Text>
           </Button>
         ))}
         {busy && <Text dimColor>{WHEN_EMPTY.matching}</Text>}

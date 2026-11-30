@@ -14,14 +14,18 @@ export type Entry = {
 /**
  * A cue shown above the prompt. `listed` is decided by the program, never the model;
  * `score` is the model's own 0–100 estimate of how well the name fits the next turn.
+ * `starter`: unlisted, but in the starter dictionary, its source checked; adopting it adds the entry.
  */
-export type Cue = { name: string; call: string; listed: boolean; score: number; trigger?: string }
+export type Cue = { name: string; call: string; listed: boolean; score: number; trigger?: string; starter?: boolean }
 
 /** Why the band asks for setup instead of showing cues: the dictionary cannot be read. */
 export type Setup = 'unreadable'
 
-/** The row's place in the turn cycle: before any answer, a turn running, matching its answer, matched, a cue adopted. */
-export type Phase = 'waiting' | 'running' | 'matching' | 'done' | 'adopted'
+/**
+ * The row's place in the turn cycle: before any answer, a turn running, matching its answer, matched,
+ * a cue adopted, a starter cue adopted and its entry added to the dictionary.
+ */
+export type Phase = 'waiting' | 'running' | 'matching' | 'done' | 'adopted' | 'added'
 
 declare module 'claude-code' {
   interface PluginState {

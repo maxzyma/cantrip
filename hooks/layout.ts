@@ -9,12 +9,18 @@ export function cells(text: string): number {
   return [...text].reduce((sum, ch) => sum + ((ch.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1), 0)
 }
 
-export const UNLISTED = ' · 新'
+const UNLISTED = ' · 新'
+const STARTER = ' · 入门'
+
+/** After the score: nothing for a listed name; 入门 for a starter candidate; 新 for a name nobody checked. */
+export function marker(cue: Cue): string {
+  return cue.listed ? '' : cue.starter ? STARTER : UNLISTED
+}
 
 function width({ cue, withTrigger }: Shown): number {
   const trigger = withTrigger && cue.trigger ? cells(cue.trigger) + cells(' → ') : 0
 
-  return trigger + cells(cue.name) + cells(` · ${cue.score}`) + (cue.listed ? 0 : cells(UNLISTED))
+  return trigger + cells(cue.name) + cells(` · ${cue.score}`) + cells(marker(cue))
 }
 
 /**

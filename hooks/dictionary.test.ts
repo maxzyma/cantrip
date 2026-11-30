@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { parseDictionary, toCues } from './dictionary'
+import { candidatesOf, parseDictionary, sectionOf, toCues, withSection } from './dictionary'
 
 const MARKDOWN = `# 词典
 
@@ -67,4 +67,43 @@ test('an unlisted name shows only when nothing listed fits, scores high enough, 
   expect(toCues('not json', entries, 3, 0)).toEqual([])
   // A name copied back with its list line still counts.
   expect(toCues('{"picks": [{"name": "第一性原理｜重新推导：第一性原理", "score": 80}]}', entries, 3, 0)).toHaveLength(1)
+})
+
+const STARTER = `# 入门
+
+## 提前找失败：事前验尸（Premortem）
+
+- **一句调用**：用事前验尸检查这个计划。
+
+## 重新推导：第一性原理（First Principles）
+
+- **一句调用**：用第一性原理审视。
+`
+
+test('starter candidates: entries the dictionary lacks and the person has not seen', async () => {
+  const starter = parseDictionary(STARTER)
+  const entries = parseDictionary(MARKDOWN)
+
+  expect(candidatesOf(starter, entries, []).map(e => e.name)).toEqual(['事前验尸'])
+  expect(candidatesOf(starter, entries, ['事前验尸'])).toEqual([])
+})
+
+test('an unlisted name the starter offers is a starter cue with its own call', async () => {
+  const candidates = parseDictionary(STARTER)
+  const reply = '{"picks": [], "unlisted": {"name": "事前验尸", "score": 80}}'
+
+  expect(toCues(reply, parseDictionary(MARKDOWN), 3, 70, candidates)).toEqual([
+    { name: '事前验尸', call: '用事前验尸检查这个计划', listed: false, score: 80, trigger: '提前找失败', starter: true },
+  ])
+})
+
+test('a starter section goes in before the template, else at the end', async () => {
+  const section = sectionOf(STARTER, '事前验尸') ?? ''
+  expect(section).toBe('## 提前找失败：事前验尸（Premortem）\n\n- **一句调用**：用事前验尸检查这个计划。')
+
+  const added = withSection('# 词典\n\n## 甲\n\n- x\n\n## 新词收录模板\n\n- y\n', section)
+  expect(added.indexOf('事前验尸')).toBeLessThan(added.indexOf('模板'))
+  expect(added.indexOf('## 甲')).toBeLessThan(added.indexOf('事前验尸'))
+  expect(withSection('## 甲\n', section)).toBe(`## 甲\n\n${section}\n`)
+  expect(sectionOf(STARTER, '不存在')).toBeUndefined()
 })

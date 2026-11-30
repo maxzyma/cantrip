@@ -27,9 +27,16 @@ Every agent that carries cantrip reads one file: `$XDG_CONFIG_HOME/cantrip/confi
 { "dictionary": "/absolute/path/to/magic-words.md", "ledger": "/absolute/path/to/ledger.jsonl" }
 ```
 
-- `dictionary`: optional; absent, the starter dictionary that ships beside this skill, at `../../dictionary/starter.md` from this file's directory. A dictionary that is set is used alone. To change starter entries, copy the file outside the plugin first and set `dictionary` to the copy: an update replaces the plugin's own file. `ledger`: optional; absent, `ledger.jsonl` beside the config. The environment variables `CANTRIP_DICTIONARY` and `CANTRIP_LEDGER` override the file.
+- `dictionary`: optional; absent, the starter dictionary that ships beside this skill, at `../../dictionary/starter.md` from this file's directory. A dictionary that is set is used alone; the two are never merged. `ledger`: optional; absent, `ledger.jsonl` beside the config. The environment variables `CANTRIP_DICTIONARY` and `CANTRIP_LEDGER` override the file.
 - To set or change it: expand `~`, check the dictionary file exists and has `## ` sections, then write the file, keeping keys not being changed. Say what was written. The change applies from the next turn, no restart.
-- To add or revise an entry while no dictionary is set, offer that copy first; do not edit the starter file in place.
+- `starterSeen`: the starter names the person already had when they took their own dictionary. Starter entries outside both their dictionary and this list are newer ones: cantrip offers them as cues marked 入门, and adopting one adds its section to their dictionary as written. A word they deleted stays deleted, because it is in this list.
+
+## Starting from the starter dictionary
+
+The starter file is replaced on every plugin update, so it is never edited in place.
+
+- To add or revise an entry while no dictionary is set: copy the starter file to `magic-words.md` in the config directory, set `dictionary` to the copy and `starterSeen` to every entry name in it, then make the change in the copy. Say what was written.
+- When asked what the starter dictionary has that theirs lacks: list the starter entries in neither their dictionary nor `starterSeen`, with each one's call sentence. Add only the ones they pick, each section as written in the starter file.
 
 ## Usage stats
 

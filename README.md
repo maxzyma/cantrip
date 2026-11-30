@@ -35,10 +35,13 @@ Every agent reads one config file, `~/.config/cantrip/config.json` (`$XDG_CONFIG
 | --- | --- |
 | `dictionary` | Absolute path of a Markdown file with one `## ` section per method name. Unset: the starter dictionary that ships with cantrip. |
 | `ledger` | Absolute path of the JSONL ledger. Unset: `ledger.jsonl` beside the config. |
+| `starterSeen` | Starter names you already had when you took your own dictionary. Written by the skill; see below. |
 
 `CANTRIP_DICTIONARY` and `CANTRIP_LEDGER` override the file. When the dictionary cannot be read, the row above the prompt says so and offers 设置词典, which fills `设置锦囊词典路径：` into the prompt; add the path and send it, and the skill writes the file. Writing the file by hand works the same.
 
-The starter dictionary, `dictionary/starter.md`, holds 22 method names, each with its original term and a source that was opened and read, in Chinese. It works with no config at all. To change its entries, copy it outside the plugin folder first and point `dictionary` at the copy: an update replaces the plugin's own file. A dictionary you set is used alone; the two are never merged.
+The starter dictionary, `dictionary/starter.md`, holds 22 method names, each with its original term and a source that was opened and read, in Chinese. It works with no config at all, and updates with the plugin. A dictionary you set is used alone; the two are never merged.
+
+To change an entry, ask either agent to add or revise a word: the skill copies the starter file to `magic-words.md` beside config.json, points `dictionary` at the copy, and records the names it held in `starterSeen`. The plugin's own file is never edited, since an update replaces it. When a later version adds starter entries, one can be cued the way an unlisted name is: only when nothing in your dictionary fits, one at most, marked 入门 because its source was checked. Adopting it adds its section to your dictionary. A word you deleted is not offered again. To see them all at once, ask what the starter dictionary has that yours lacks.
 
 A dictionary section looks like this. The heading may put the sticking point before the name, and the original term in full-width parentheses after it; the call sentence is what an adoption fills in.
 
@@ -58,11 +61,11 @@ A row above the prompt stays up for the whole session. After an answer it may re
 
 - ✦ 锦囊 leads the row: the star in cantrip's own color, the name in bold. Everything after it is dim except the method names.
 - Each cue is the sticking point, then the name, then a match score from 0 to 100. When the terminal is too narrow for the row, sticking points are dropped first, starting from the lowest-ranked cue, then the lowest-ranked cues themselves; one cue always stays, so the row never wraps. Click a cue to adopt it: the name alone is copied, and its call sentence is filled into the prompt, never sent. A cue underlines under the pointer. There are no hotkeys, so typing into the prompt never adopts anything. 设置, at the right edge, fills `修改锦囊配置：` for you to say what to change.
-- With no cues the row says where it is: 回合结束后在这里提示魔法词 before the first answer, 本轮结束后匹配 while a turn runs, 匹配中… while matching, 这轮没有合适的词 when nothing scored high enough, 已填入输入框，发送前可改 after an adoption.
+- With no cues the row says where it is: 回合结束后在这里提示魔法词 before the first answer, 本轮结束后匹配 while a turn runs, 匹配中… while matching, 这轮没有合适的词 when nothing scored high enough, 已填入输入框，发送前可改 after an adoption, 已加入词典，调用句已填入输入框 after adopting a 入门 cue.
 - When you send a prompt, the last cues stay, dimmed and still clickable, until the new turn's are matched.
 - Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 70 or more are shown.
 - The score is the model's own estimate, not a measured probability. It sorts and filters the cues.
-- A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model. A name outside the dictionary appears only when nothing listed fits, one at most, marked 新: not in your dictionary, its source not checked.
+- A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model. A name outside the dictionary appears only when nothing listed fits, one at most, marked 新: not in your dictionary, its source not checked. A newer starter entry takes that place first, marked 入门.
 
 The plugin also carries one skill, `magic-words` (`cantrip:magic-words` in Claude Code): what magic words are, how a dictionary entry is laid out, the rules for an entry's original term and source, and the config file. Claude and Codex load it when you look up, explain, add or revise a word, or set the config. Codex has no row above the prompt; it gets the skill and the same config.
 
@@ -79,7 +82,7 @@ Hits and read offsets live in `usage/` beside config.json; sessions are only rea
 ## Not built yet
 
 - Skipping names you already use unprompted, and preferring names long unused.
-- Writing a full, source-checked dictionary entry when an unlisted name is adopted.
+- Writing a full, source-checked dictionary entry when an unlisted name outside the starter dictionary is adopted.
 
 ## Development
 

@@ -54,10 +54,10 @@ function asPick(value: unknown): Pick | undefined {
 
 /**
  * Turns the model's reply into cues, best first, those under `minScore` dropped.
- * A listed name counts only when the dictionary has it; whether a cue is listed is
- * never taken from the model.
+ * A listed name counts only when the dictionary has it; whether a cue is listed, or a starter
+ * candidate, is never taken from the model.
  */
-export function toCues(reply: string, entries: Entry[], max: number, minScore: number): Cue[] {
+export function toCues(reply: string, entries: Entry[], max: number, minScore: number, candidates: Entry[] = []): Cue[] {
   const json = /\{[\s\S]*\}/.exec(reply)?.[0]
   if (!json) return []
   let picked: Picked
@@ -83,8 +83,33 @@ export function toCues(reply: string, entries: Entry[], max: number, minScore: n
   const extra = asPick(picked.unlisted)
   // An unlisted name only when the dictionary had nothing: at most one.
   if (cues.length === 0 && extra?.name && extra.score >= minScore && !byName.has(extra.name)) {
-    cues.push({ name: extra.name, call: extra.name, listed: false, score: extra.score })
+    const offered = candidates.find(e => e.name === extra.name)
+    cues.push(
+      offered
+        ? { name: offered.name, call: offered.call, listed: false, score: extra.score, trigger: offered.trigger, starter: true }
+        : { name: extra.name, call: extra.name, listed: false, score: extra.score },
+    )
   }
 
   return cues
+}
+
+/** Starter entries the dictionary lacks and the person has not seen: what newer versions brought. */
+export function candidatesOf(starter: Entry[], entries: Entry[], seen: string[]): Entry[] {
+  const known = new Set([...entries.map(e => e.name), ...seen])
+
+  return starter.filter(e => !known.has(e.name))
+}
+
+/** The whole `## ` section for `name`, as written; undefined when there is none. */
+export function sectionOf(markdown: string, name: string): string | undefined {
+  return [...markdown.matchAll(SECTION)].find(([, heading = '']) => nameOf(heading) === name)?.[0].trimEnd()
+}
+
+/** The dictionary with `section` added: before the template section when there is one, else at the end. */
+export function withSection(markdown: string, section: string): string {
+  const template = [...markdown.matchAll(SECTION)].find(([, heading = '']) => heading.includes('模板'))
+  if (template?.index === undefined) return `${markdown.trimEnd()}\n\n${section}\n`
+
+  return `${markdown.slice(0, template.index)}${section}\n\n${markdown.slice(template.index)}`
 }
