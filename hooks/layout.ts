@@ -10,9 +10,9 @@ export function cells(text: string): number {
 }
 
 const UNLISTED = ' · 新'
-const STARTER = ' · 入门'
+const STARTER = ' · 荐'
 
-/** After the score: nothing for a listed name; 入门 for a starter candidate; 新 for a name nobody checked. */
+/** After the score: nothing for a listed name; 荐 for a starter candidate; 新 for a name nobody checked. */
 export function marker(cue: Cue): string {
   return cue.listed ? '' : cue.starter ? STARTER : UNLISTED
 }

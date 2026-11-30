@@ -1,6 +1,6 @@
 {
   "name": "cantrip",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "After each turn, cues the method names that fit the next one. Adopting a cue copies its call and fills the prompt; nothing is sent for you.",
   "types": "./types/index.d.ts"
 }
