@@ -5,7 +5,7 @@ import type { Cue, Phase, Setup } from '../types'
 import { candidatesOf, parseDictionary, sectionOf, toCues, withSection } from './dictionary'
 import { offerEval, registerEval } from './eval'
 import { loadConfig, type Config } from './config'
-import { cells, fit, marker } from './layout'
+import { cells, fit, lead, marker } from './layout'
 import { MAX_CUES, MIN_SCORE, PRODUCTION_VARIANT, RULES, matchPrompt } from './match'
 
 const cues = atom({ plugin: 'cantrip', key: 'cues' } as const, [] as Cue[])
@@ -28,8 +28,6 @@ const WHEN_EMPTY: Record<Phase, string> = {
   running: '本轮结束后匹配',
   matching: '匹配中…',
   done: '这轮没有合适的词',
-  adopted: '已填入输入框，发送前可改',
-  added: '已加入词典，调用句已填入输入框',
 }
 
 // $.fs has no append: read, then write the file whole. $.fs.write creates the directory.
@@ -188,8 +186,10 @@ export const register: Register = on => {
       const config = await loadConfig($)
       await record($, config.ledger, { event: 'adopted', word: cue.name, listed: cue.listed, score: cue.score })
       const added = cue.starter ? await addFromStarter($, config, cue.name) : false
-      await update($, cues, () => [])
-      await update($, phase, () => (added ? 'added' : 'adopted') as Phase)
+      // The row stays: the pressed cue is marked ✓, and an added starter word is now listed.
+      await update($, cues, list =>
+        list.map(c => (c.name === cue.name ? { ...c, adopted: true, ...(added ? { listed: true, starter: false } : {}) } : c)),
+      )
     }
 
     // The sticking point leads to the name: recall needs the situation tied to the word. On a narrow
@@ -210,9 +210,10 @@ export const register: Register = on => {
             hover={{ scope: `cantrip:${cue.name}`, underline: true }}
             onPress={press => void adopt(cue, press.surface)}
           >
+            <Text color={lead(cue).color}>{lead(cue).text} </Text>
             {withTrigger ? <Text dimColor>{cue.trigger} → </Text> : ''}
             {cue.name}
-            <Text dimColor> · {cue.score}{marker(cue)}</Text>
+            {marker(cue) && <Text bold color={marker(cue)?.color}>{marker(cue)?.text}</Text>}
           </Button>
         ))}
         {busy && <Text dimColor>{WHEN_EMPTY.matching}</Text>}

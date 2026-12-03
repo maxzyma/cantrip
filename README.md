@@ -41,7 +41,7 @@ Every agent reads one config file, `~/.config/cantrip/config.json` (`$XDG_CONFIG
 
 The starter dictionary, `dictionary/starter.md`, holds 22 method names, each with its original term and a source that was opened and read, in Chinese. It works with no config at all, and updates with the plugin. A dictionary you set is used alone; the two are never merged.
 
-To change an entry, ask either agent to add or revise a word: the skill copies the starter file to `magic-words.md` beside config.json, points `dictionary` at the copy, and records the names it held in `starterSeen`. The plugin's own file is never edited, since an update replaces it. When a later version adds starter entries, one can be cued the way an unlisted name is: only when nothing in your dictionary fits, one at most, marked 荐 because its source was checked. Adopting it adds its section to your dictionary. A word you deleted is not offered again. To see them all at once, ask what the starter dictionary has that yours lacks.
+To change an entry, ask either agent to add or revise a word: the skill copies the starter file to `magic-words.md` beside config.json, points `dictionary` at the copy, and records the names it held in `starterSeen`. The plugin's own file is never edited, since an update replaces it. When a later version adds starter entries, one can be cued the way an unlisted name is: one at most, beside your own words, marked + because its source was checked. Adopting it adds its section to your dictionary. A word you deleted is not offered again. To see them all at once, ask what the starter dictionary has that yours lacks.
 
 A dictionary section looks like this. The heading may put the sticking point before the name, and the original term in full-width parentheses after it; the call sentence is what an adoption fills in.
 
@@ -56,16 +56,16 @@ A dictionary section looks like this. The heading may put the sticking point bef
 A row above the prompt stays up for the whole session. After an answer it may read:
 
 ```
-✦ 锦囊   提前找失败 → 事前验尸 · 82   检验依赖条件 → 反事实推理 · 72          设置
+✦ 锦囊   ◇ 提前找失败 → 事前验尸   ◇ 检验依赖条件 → 反事实推理   ◇ 缩小排查范围 → 最小可复现实例?   设置
 ```
 
-- ✦ 锦囊 leads the row: the star in cantrip's own color, the name in bold. Everything after it is dim except the method names.
-- Each cue is the sticking point, then the name, then a match score from 0 to 100. When the terminal is too narrow for the row, sticking points are dropped first, starting from the lowest-ranked cue, then the lowest-ranked cues themselves; one cue always stays, so the row never wraps. Click a cue to adopt it: the name alone is copied, and its call sentence is filled into the prompt, never sent. A cue underlines under the pointer. There are no hotkeys, so typing into the prompt never adopts anything. 设置, at the right edge, fills `修改锦囊配置：` for you to say what to change.
-- With no cues the row says where it is: 回合结束后在这里提示魔法词 before the first answer, 本轮结束后匹配 while a turn runs, 匹配中… while matching, 这轮没有合适的词 when nothing scored high enough, 已填入输入框，发送前可改 after an adoption, 已加入词典，调用句已填入输入框 after adopting a 荐 cue.
+- ✦ 锦囊 leads the row: the star in cantrip's own color, the name in bold. Everything after it is dim except the method names and the colored marks.
+- Each cue starts with how much the next turn needs it: ◆ (score 90 or more: likely wrong without it), ◇ (70–89: clearly better with it). Then the sticking point and the name. When the terminal is too narrow for the row, sticking points are dropped first, starting from the lowest-ranked cue, then the lowest-ranked cues themselves; one cue always stays, so the row never wraps. Click a cue to adopt it: the name alone is copied, and its call sentence is filled into the prompt, never sent. The row stays; the adopted cue turns ✓. A cue underlines under the pointer. There are no hotkeys, so typing into the prompt never adopts anything. 设置, at the right edge, fills `修改锦囊配置：` for you to say what to change.
+- With no cues the row says where it is: 回合结束后在这里提示魔法词 before the first answer, 本轮结束后匹配 while a turn runs, 匹配中… while matching, 这轮没有合适的词 when nothing scored high enough.
 - When you send a prompt, the last cues stay, dimmed and still clickable, until the new turn's are matched.
 - Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 70 or more are shown.
-- The score is the model's own estimate, not a measured probability. It sorts and filters the cues.
-- A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model. A name outside the dictionary appears only when nothing listed fits, one at most, marked 新: not in your dictionary, its source not checked. A newer starter entry takes that place first, marked 荐.
+- The score is the model's own estimate, not a measured probability. It sorts and filters the cues, and picks ◆ or ◇; the ledger keeps the number.
+- A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model. One name outside the dictionary may take the last place beside listed ones, when it scores high enough, marked ?: not in your dictionary, its source not checked. A newer starter entry takes that place first, marked +; adopting it adds it to your dictionary.
 
 The plugin also carries one skill, `magic-words` (`cantrip:magic-words` in Claude Code): what magic words are, how a dictionary entry is laid out, the rules for an entry's original term and source, and the config file. Claude and Codex load it when you look up, explain, add or revise a word, or set the config. Codex has no row above the prompt; it gets the skill and the same config.
 

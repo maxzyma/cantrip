@@ -50,13 +50,23 @@ test('cues are dictionary names at or over the threshold, best first; the model 
     '```json\n{"picks": [{"name": "ICD 203", "score": 72}, {"name": "第一性原理", "score": 91}, ' +
     '{"name": "不存在的词", "score": 99}, {"name": "没有调用句的词", "score": 40}], "unlisted": {"name": "事前验尸", "score": 95}}\n```'
 
-  expect(toCues(reply, entries, 3, 70)).toEqual([
+  expect(toCues(reply.replace(/"unlisted": \{[^}]*\}/, '"unlisted": null'), entries, 3, 70)).toEqual([
     { name: '第一性原理', call: '用第一性原理审视这个方案', listed: true, score: 91, trigger: '重新推导' },
     { name: 'ICD 203', call: '参照 ICD 203 审查这份分析的判断质量', listed: true, score: 72, trigger: '判断质量参考' },
   ])
 })
 
-test('an unlisted name shows only when nothing listed fits, scores high enough, and is not in the dictionary', async () => {
+test('an unlisted name keeps a place beside listed ones, ranked by its score', async () => {
+  const entries = parseDictionary(MARKDOWN)
+  const listed = '{"name": "第一性原理", "score": 91}, {"name": "ICD 203", "score": 88}, {"name": "没有调用句的词", "score": 75}'
+  const reply = (score: number) => `{"picks": [${listed}], "unlisted": {"name": "事前验尸", "score": ${score}}}`
+
+  expect(toCues(reply(95), entries, 3, 70).map(c => c.name)).toEqual(['事前验尸', '第一性原理', 'ICD 203'])
+  expect(toCues(reply(72), entries, 3, 70).map(c => c.name)).toEqual(['第一性原理', 'ICD 203', '事前验尸'])
+  expect(toCues(reply(60), entries, 3, 70).map(c => c.name)).toEqual(['第一性原理', 'ICD 203', '没有调用句的词'])
+})
+
+test('an unlisted name shows only when it scores high enough and is not in the dictionary', async () => {
   const entries = parseDictionary(MARKDOWN)
   const unlisted = (name: string, score: number) => `{"picks": [], "unlisted": {"name": "${name}", "score": ${score}}}`
 

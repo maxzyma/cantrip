@@ -68,27 +68,29 @@ export function toCues(reply: string, entries: Entry[], max: number, minScore: n
   }
 
   const byName = new Map(entries.map(e => [e.name, e]))
+  const extra = asPick(picked.unlisted)
+  const offered = extra?.name && extra.score >= minScore && !byName.has(extra.name) ? extra : undefined
   const seen = new Set<string>()
   const cues: Cue[] = (Array.isArray(picked.picks) ? picked.picks : [])
     .flatMap(p => asPick(p) ?? [])
     .filter(p => p.score >= minScore && byName.has(p.name) && !seen.has(p.name) && seen.add(p.name))
     .sort((a, b) => b.score - a.score)
-    .slice(0, max)
+    // An unlisted name keeps the last place: the row is where new words are met.
+    .slice(0, offered ? max - 1 : max)
     .flatMap(p => {
       const e = byName.get(p.name)
 
       return e ? [{ name: e.name, call: e.call, listed: true, score: p.score, trigger: e.trigger }] : []
     })
 
-  const extra = asPick(picked.unlisted)
-  // An unlisted name only when the dictionary had nothing: at most one.
-  if (cues.length === 0 && extra?.name && extra.score >= minScore && !byName.has(extra.name)) {
-    const offered = candidates.find(e => e.name === extra.name)
+  if (offered && max > 0) {
+    const starter = candidates.find(e => e.name === offered.name)
     cues.push(
-      offered
-        ? { name: offered.name, call: offered.call, listed: false, score: extra.score, trigger: offered.trigger, starter: true }
-        : { name: extra.name, call: extra.name, listed: false, score: extra.score },
+      starter
+        ? { name: starter.name, call: starter.call, listed: false, score: offered.score, trigger: starter.trigger, starter: true }
+        : { name: offered.name, call: offered.name, listed: false, score: offered.score },
     )
+    cues.sort((a, b) => b.score - a.score)
   }
 
   return cues

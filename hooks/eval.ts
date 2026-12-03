@@ -22,8 +22,9 @@ async function runOnce($: EngineInterface, entries: Entry[], c: Case, variant: V
     maxTokens: 300,
   })
 
-  // Threshold 0 here: the scores are kept so each threshold can be scored afterwards.
-  const picks = reply.isAnswered ? toCues(reply.text, entries, MAX_CUES, 0).map(({ name, score }) => ({ name, score })) : []
+  // Threshold 0 here: the scores are kept so each threshold can be scored afterwards. Cases expect
+  // listed names only, so the unlisted cue is left out of the score.
+  const picks = reply.isAnswered ? toCues(reply.text, entries, MAX_CUES, 0).filter(c => c.listed).map(({ name, score }) => ({ name, score })) : []
 
   return { picks, reply: reply.isAnswered ? reply.text : `(not answered) ${JSON.stringify(reply)}` }
 }

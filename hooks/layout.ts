@@ -9,18 +9,31 @@ export function cells(text: string): number {
   return [...text].reduce((sum, ch) => sum + ((ch.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1), 0)
 }
 
-const UNLISTED = ' · 新'
-const STARTER = ' · 荐'
+/** A theme key, so the colors follow the person's light or dark theme. */
+export type Tone = 'success' | 'warning' | 'suggestion'
+export type Mark = { text: string; color: Tone }
 
-/** After the score: nothing for a listed name; 荐 for a starter candidate; 新 for a name nobody checked. */
-export function marker(cue: Cue): string {
-  return cue.listed ? '' : cue.starter ? STARTER : UNLISTED
+/**
+ * Before the name, one cell for how much the next turn needs it, in the RULES' bands: ◆ (90+, likely
+ * wrong without it), ◇ (70–89, clearly better with it); ✓ once adopted. Shape and color both carry it.
+ */
+export function lead(cue: Cue): Mark {
+  if (cue.adopted) return { text: '✓', color: 'success' }
+
+  return cue.score >= 90 ? { text: '◆', color: 'warning' } : { text: '◇', color: 'suggestion' }
+}
+
+/** After the name, one cell or none: + a starter candidate (adopting adds it), ? a name nobody checked. */
+export function marker(cue: Cue): Mark | undefined {
+  if (cue.listed) return undefined
+
+  return cue.starter ? { text: '+', color: 'success' } : { text: '?', color: 'warning' }
 }
 
 function width({ cue, withTrigger }: Shown): number {
   const trigger = withTrigger && cue.trigger ? cells(cue.trigger) + cells(' → ') : 0
 
-  return trigger + cells(cue.name) + cells(` · ${cue.score}`) + cells(marker(cue))
+  return cells(`${lead(cue).text} `) + trigger + cells(cue.name) + cells(marker(cue)?.text ?? '')
 }
 
 /**

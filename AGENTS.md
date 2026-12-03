@@ -4,7 +4,7 @@
 
 Every design starts from these. Name the ones a change touches and derive the mechanism from them; recommend one design, and ask only where a real trade-off between them remains.
 
-- **Nothing is done for the person.** Cues fill the prompt box and are never sent. A dictionary entry is written only when the person acts: adopting a 荐 cue, or asking an agent to add or change a word.
+- **Nothing is done for the person.** Cues fill the prompt box and are never sent. A dictionary entry is written only when the person acts: adopting a + (starter) cue, or asking an agent to add or change a word.
 - **One dictionary in use.** It is the person's own file, read and edited directly. The starter dictionary is used only when none is set, and the two are never merged.
 - **The person's choices stand.** An update never overwrites their dictionary, and a word they deleted is not offered again.
 - **Whether a word is listed is decided by the program.** The model only proposes names and scores.
@@ -13,9 +13,9 @@ Every design starts from these. Name the ones a change touches and derive the me
 
 Every cell of the row is taken from the cues: it never wraps, so added text pushes cues out.
 
-- A marker or status is as short as it can be read: one CJK character for a marker (新, 荐), a short phrase for a status.
+- A marker or status is as short as it can be read: one colored cell for a marker (◆ ◇ before the name, + ? after it, ✓ once adopted), in a theme color key so it follows light and dark; a short phrase for a status.
 - Before adding or lengthening text in the row, count its cells with `cells()` in `hooks/layout.ts` and check how three typical cues fit at 80 columns.
-- A new marker goes through `marker()` in `hooks/layout.ts`, so the width the layout counts is the width drawn.
+- A new marker goes through `lead()` or `marker()` in `hooks/layout.ts`, so the width the layout counts is the width drawn.
 
 ## Releasing
 
