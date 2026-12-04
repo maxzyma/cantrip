@@ -15,7 +15,7 @@ export type Mark = { text: string; color: Tone }
 
 /**
  * Before the name, one cell for how much the next turn needs it, in the RULES' bands: ◆ (90+, likely
- * wrong without it), ◇ (70–89, clearly better with it); ✓ once adopted. Shape and color both carry it.
+ * wrong without it), ◇ (under 90, clearly better with it); ✓ once adopted. Shape and color both carry it.
  */
 export function lead(cue: Cue): Mark {
   if (cue.adopted) return { text: '✓', color: 'success' }

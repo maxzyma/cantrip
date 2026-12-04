@@ -3,7 +3,7 @@
 
 scan    read only the bytes appended since the last run, append hits to
         <data>/<host>.jsonl, print a one-line JSON summary
-report  recompute the table from every <data>/*.jsonl
+report  scan, then recompute the table from every <data>/*.jsonl and cantrip's ledger
 check   list dictionary entries whose call sentence does not name the entry
 
 The dictionary and the store default to cantrip's config: its `dictionary` (else the
@@ -28,6 +28,10 @@ META_TALK = ("魔法词", "magic word")
 # A prompt naming a word cantrip filled in within this long of the adoption was not spontaneous.
 # shortcut: every such prompt in the window counts as adopted, not only the first; fine while adoptions are rare.
 ADOPTED_WINDOW = dt.timedelta(hours=1)
+# A cue counts as followed when the person names the word this soon after it, before the next cue.
+FOLLOW_WINDOW = dt.timedelta(hours=1)
+# Cued at least this often and never followed: the word is listed as one the cues are not landing for.
+UNFOLLOWED_MIN_CUES = 5
 STARTER = Path(__file__).resolve().parent.parent / "dictionary" / "starter.md"
 SECTION = re.compile(r"^## (.+)\n((?:(?!^## ).*\n?)*)", re.M)
 ALIASES = re.compile(r"^- \*\*别名\*\*：(.+)$", re.M)
@@ -149,8 +153,8 @@ def ledger_path(home, env):
     return Path(setting(home, env, "ledger") or config_dir(home, env) / "ledger.jsonl")
 
 
-def adoptions(path):
-    """(session, word, time) for each word adopted from a cantrip cue; none without a ledger."""
+def ledger_rows(path, event):
+    """(session, time, row) for each ledger line of that event; none without a ledger."""
     try:
         text = path.read_text()
     except FileNotFoundError:
@@ -159,11 +163,38 @@ def adoptions(path):
     for line in text.splitlines():
         try:
             row = json.loads(line)
-            if row.get("event") == "adopted":
-                found.append((row["session"], row["word"], parse_time(row["at"])))
+            if row.get("event") == event:
+                found.append((row["session"], parse_time(row["at"]), row))
         except (ValueError, KeyError, TypeError, AttributeError):
-            continue  # a line torn by a crash is no adoption
+            continue  # a line torn by a crash is no event
     return found
+
+
+def adoptions(path):
+    """(session, word, time) for each word adopted from a cantrip cue."""
+    return [(session, row["word"], at) for session, at, row in ledger_rows(path, "adopted") if "word" in row]
+
+
+def followed(path, hits):
+    """Per word [times cued, times the person's next prompt named it].
+
+    Next prompt: a user hit in the same session before the next cue there, within FOLLOW_WINDOW."""
+    cued = sorted(ledger_rows(path, "cued"), key=lambda item: item[:2])
+    said = {}
+    for hit in hits:
+        if hit["origin"] in ("user", "cue"):
+            said.setdefault((hit["session"], hit["word"]), []).append(parse_time(hit["ts"]))
+    counts = {}
+    for index, (session, at, row) in enumerate(cued):
+        end = at + FOLLOW_WINDOW
+        if index + 1 < len(cued) and cued[index + 1][0] == session:
+            end = min(end, cued[index + 1][1])
+        for word in row.get("words") or []:
+            name = word.get("name") if isinstance(word, dict) else None
+            count = counts.setdefault(name, [0, 0])
+            count[0] += 1
+            count[1] += any(at <= when <= end for when in said.get((session, name), []))
+    return counts
 
 
 def adopted(hit, taken):
@@ -259,7 +290,8 @@ def main(argv=None, env=None):
                 print(f"{heading}：{call}")
             return 1 if missing else 0
         terms = load_terms(text)
-        if args.command == "scan":
+        # report scans first: a table read before any scan would show every word at zero.
+        if args.command in ("scan", "report"):
             state = json.loads(state_file.read_text()) if state_file.is_file() else {}
             hits, files_read = scan(args.home, terms, state, env)
             data.mkdir(parents=True, exist_ok=True)
@@ -269,18 +301,26 @@ def main(argv=None, env=None):
             # offsets are saved after the hits, so a crash re-reads instead of losing data
             state_file.parent.mkdir(parents=True, exist_ok=True)
             state_file.write_text(json.dumps(state))
+        if args.command == "scan":
             _, stale = summarize(read_hits(data), terms, now)
             print(json.dumps({"files": files_read, "hits": len(hits), "stale": stale},
                              ensure_ascii=False))
         else:
-            table, stale = summarize(read_hits(data), terms, now)
-            print("| 词 | 用户调用次数 | 用户会话数 | 锦囊采纳会话 | AI 委派会话 | 自动任务会话 | 最近用户调用 |\n"
-                  "|---|---|---|---|---|---|---|")
+            all_hits = read_hits(data)
+            table, stale = summarize(all_hits, terms, now)
+            cues = followed(ledger_path(args.home, env), all_hits)
+            print("| 词 | 用户调用次数 | 用户会话数 | 提示次数 | 提示后下一条用了 | 锦囊采纳会话 | AI 委派会话 | 自动任务会话 "
+                  "| 最近用户调用 |\n|---|---|---|---|---|---|---|---|---|")
             for word, row in sorted(table.items(), key=lambda item: -len(item[1]["calls"])):
-                print(f"| {word} | {len(row['calls'])} | {len(row['user'])} | {len(row['cue'])} | {len(row['ai'])} "
+                shown, used = cues.get(word, (0, 0))
+                print(f"| {word} | {len(row['calls'])} | {len(row['user'])} | {shown} | {used} | {len(row['cue'])} "
+                      f"| {len(row['ai'])} "
                       f"| {len(row['auto'])} "
                       f"| {row['last'] or '无'} |")
             print(f"\n{STALE_DAYS} 天内无用户调用：{'、'.join(stale) or '无'}")
+            unfollowed = [word for word in table if cues.get(word, (0, 0))[0] >= UNFOLLOWED_MIN_CUES
+                          and not cues[word][1]]
+            print(f"提示 {UNFOLLOWED_MIN_CUES} 次以上、从没被用：{'、'.join(unfollowed) or '无'}")
     except (FormatError, OSError, ValueError) as error:
         print(f"magic-words-usage failed: {error}", file=sys.stderr)
         return 2

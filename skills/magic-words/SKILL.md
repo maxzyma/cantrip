@@ -46,7 +46,7 @@ When asked how the words are used, run the script that ships beside this skill, 
 
 ```
 python3 <plugin>/stats/usage.py scan     # read new session lines (Claude Code and Codex), append hits
-python3 <plugin>/stats/usage.py report   # the table: calls, sessions, adopted, last call, words unused for 60 days
+python3 <plugin>/stats/usage.py report   # scans first, then the table: calls, sessions, times cued and times the next prompt followed the cue, adopted, last call, words unused for 60 days, words cued 5+ times and never followed
 python3 <plugin>/stats/usage.py check    # entries whose call sentence does not name the entry
 ```
 

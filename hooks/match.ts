@@ -19,8 +19,9 @@ export type Variant = 'heading' | 'core'
 // Measured 2026-11-24: the 方法内核 added nothing to hits (41/50 both), so the shorter prompt is used.
 export const PRODUCTION_VARIANT: Variant = 'heading'
 
-// Cues under this score are not shown; chosen from the eval's threshold sweep.
-export const MIN_SCORE = 70
+// Cues under this score are not shown. Raised from 70 on 2026-12-04: in nine days of one person's ledger,
+// cues scored 70–79 were 249 of 315 and followed in the next prompt 5 times, against 6 of 66 at 80 or more.
+export const MIN_SCORE = 80
 
 export function matchPrompt(entries: Entry[], asked: string, answer: string, variant: Variant, candidates: Entry[] = []): string {
   const lines = (list: Entry[]) => list.map(e => `- ${e.name}｜${e.heading}${variant === 'core' && e.core ? `｜${e.core}` : ''}`).join('\n')

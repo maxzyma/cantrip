@@ -97,6 +97,33 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(usage.unnamed_calls(text),
                          [("比较取舍：帕累托最优（Pareto Optimality）", "用帕累托分析比较这些方案。")])
 
+    def test_report_scans_first(self):
+        config = self.home / ".config/cantrip"
+        config.mkdir(parents=True)
+        dictionary = self.home / "words.md"
+        dictionary.write_text("## 重新推导：第一性原理（First Principles）\n")
+        (config / "config.json").write_text(json.dumps({"dictionary": str(dictionary)}))
+        (self.project / "s1.jsonl").write_text(claude_line("用第一性原理看"))
+        self.assertEqual(usage.main(["report", "--home", str(self.home)], env={}), 0)
+        self.assertEqual(len(usage.read_hits(config / "usage/data")), 1)
+        self.assertEqual(usage.main(["report", "--home", str(self.home)], env={}), 0)
+        self.assertEqual(len(usage.read_hits(config / "usage/data")), 1)  # offsets kept: no double count
+
+    def test_followed_counts_the_next_prompt_only(self):
+        ledger = self.home / "ledger.jsonl"
+        cue = lambda at, *names: json.dumps({"at": at, "session": "s1", "event": "cued",
+                                             "words": [{"name": n, "score": 80} for n in names]})
+        ledger.write_text("\n".join([cue("2026-01-01T00:00:00Z", "第一性原理", "事前验尸"),
+                                     cue("2026-01-01T00:10:00Z", "第一性原理"),
+                                     cue("2026-01-01T05:00:00Z", "事前验尸"), "torn"]))
+        hit = lambda ts, word, session="s1": {"ts": ts, "session": session, "origin": "user", "word": word}
+        hits = [hit("2026-01-01T00:05:00Z", "第一性原理"),        # after the first cue, before the second
+                hit("2026-01-01T00:20:00Z", "事前验尸"),          # after a later cue took the row: not followed
+                hit("2026-01-01T07:00:00Z", "事前验尸"),          # past the window
+                hit("2026-01-01T00:11:00Z", "第一性原理", "s2")]  # another session
+        self.assertEqual(usage.followed(ledger, hits), {"第一性原理": [2, 1], "事前验尸": [2, 0]})
+        self.assertEqual(usage.followed(self.home / "none.jsonl", hits), {})
+
     def test_store_and_dictionary_default_to_cantrip_config(self):
         config = self.home / ".config/cantrip"
         config.mkdir(parents=True)

@@ -2,7 +2,7 @@
 
 A Claude Code mod, with a skill that Codex carries too, that helps you build a working vocabulary of method names. When a turn ends, it shows above the prompt up to three names from your dictionary that fit the next turn. Adopting one copies the name and fills its call sentence into the prompt box. Nothing is sent for you, and nothing enters the conversation unless you send it.
 
-The aim is that a name you were cued a few times starts coming to you unprompted. Cues and adoptions are written to a local ledger so that can be measured.
+The aim is the right method named at the right moment. Cues and adoptions are written to a local ledger, so how often a cue was followed can be measured; a name coming to you unprompted after a few cues is the longer-term gain.
 
 ## Names
 
@@ -10,6 +10,8 @@ The aim is that a name you were cued a few times starts coming to you unprompted
 - **锦囊**: 李贺 carried one and dropped in a note whenever something came to him (李商隐《李贺小传》："背一古破錦囊，遇有所得，即書投囊中"); 孔明 gave 赵云 three, each holding a plan to use in turn (《三国演义》第五十四回).
 
 ## Setup
+
+The row above the prompt is a [mod](https://code.claude.com/docs/en/plugins/mods/overview.md): it needs Claude Code 2.1.287 or later in the terminal, or 2.1.286 or later in the Desktop app's Code tab, and an organization's managed settings can turn mods off. Without them the skill still works.
 
 Install it globally (user scope, every project) in each agent you use.
 
@@ -60,10 +62,10 @@ A row above the prompt stays up for the whole session. After an answer it may re
 ```
 
 - ✦ 锦囊 leads the row: the star in cantrip's own color, the name in bold. Everything after it is dim except the method names and the colored marks.
-- Each cue starts with how much the next turn needs it: ◆ (score 90 or more: likely wrong without it), ◇ (70–89: clearly better with it). Then the sticking point and the name. When the terminal is too narrow for the row, sticking points are dropped first, starting from the lowest-ranked cue, then the lowest-ranked cues themselves; one cue always stays, so the row never wraps. Click a cue to adopt it: the name alone is copied, and its call sentence is filled into the prompt, never sent. The row stays; the adopted cue turns ✓. A cue underlines under the pointer. There are no hotkeys, so typing into the prompt never adopts anything. 设置, at the right edge, fills `修改锦囊配置：` for you to say what to change.
+- Each cue starts with how much the next turn needs it: ◆ (score 90 or more: likely wrong without it), ◇ (80–89: clearly better with it). Then the sticking point and the name. When the terminal is too narrow for the row, sticking points are dropped first, starting from the lowest-ranked cue, then the lowest-ranked cues themselves; one cue always stays, so the row never wraps. Click a cue to adopt it: the name alone is copied, and its call sentence is filled into the prompt, never sent. The row stays; the adopted cue turns ✓. A cue underlines under the pointer. There are no hotkeys, so typing into the prompt never adopts anything. 设置, at the right edge, fills `修改锦囊配置：` for you to say what to change.
 - With no cues the row says where it is: 回合结束后在这里提示魔法词 before the first answer, 本轮结束后匹配 while a turn runs, 匹配中… while matching, 这轮没有合适的词 when nothing scored high enough.
 - When you send a prompt, the last cues stay, dimmed and still clickable, until the new turn's are matched.
-- Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 70 or more are shown.
+- Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 80 or more are shown; a cue that only roughly fits is left out.
 - The score is the model's own estimate, not a measured probability. It sorts and filters the cues, and picks ◆ or ◇; the ledger keeps the number.
 - A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model. One name outside the dictionary may take the last place beside listed ones, when it scores high enough, marked ?: not in your dictionary, its source not checked. A newer starter entry takes that place first, marked +; adopting it adds it to your dictionary.
 
@@ -71,17 +73,16 @@ The plugin also carries one skill, `magic-words` (`cantrip:magic-words` in Claud
 
 ## Usage stats
 
-`stats/usage.py` counts how often each dictionary word appears in what you typed, in Claude Code (`~/.claude/projects`) and Codex (`~/.codex/history.jsonl`). A prompt you sent right after adopting a cue for that word is counted apart, so the measure stays spontaneous use. Ask either agent how your words are used and the skill runs it, or run it yourself:
+`stats/usage.py` counts how often each dictionary word appears in what you typed, in Claude Code (`~/.claude/projects`) and Codex (`~/.codex/history.jsonl`). A prompt you sent right after adopting a cue for that word is counted apart, so the measure stays spontaneous use. The report also reads cantrip's ledger: per word, how often it was cued and how often your next prompt in that session named it (before the next cue, within an hour), then the words cued five times or more and never followed. Ask either agent how your words are used and the skill runs it, or run it yourself:
 
 ```
-python3 stats/usage.py scan && python3 stats/usage.py report
+python3 stats/usage.py report
 ```
 
 Hits and read offsets live in `usage/` beside config.json; sessions are only read, and no prompt text is stored. `--dictionary`, `--data` and `--state` point it elsewhere, so a second store (a scheduled job, say) keeps its own offsets and never double-counts this one. `python3 stats/usage.py check` lists entries whose call sentence does not name the entry. It needs Python 3.
 
 ## Not built yet
 
-- Skipping names you already use unprompted, and preferring names long unused.
 - Writing a full, source-checked dictionary entry when an unlisted name outside the starter dictionary is adopted.
 
 ## Development
