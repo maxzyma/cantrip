@@ -19,7 +19,7 @@ export function languageOf(...tags: (string | undefined)[]): Language {
 
 export type Config = {
   dictionary: string
-  /** The language of the sentences cantrip fills into the prompt for the person to continue. */
+  /** The language of the sentences cantrip fills into the prompt for the person to continue, and of the starter dictionary. */
   language: Language
   ledger: string
   /** Starter names the person has already seen: those in it when the starter dictionary was copied. */
@@ -61,7 +61,8 @@ export async function loadConfig($: EngineInterface): Promise<Config> {
     locale,
   )
 
-  const starter = `${$.plugin.root}/dictionary/starter.md`
+  // One starter per language, each compiled for that language; their entries differ.
+  const starter = `${$.plugin.root}/dictionary/${config.language === 'zh' ? 'starter.md' : 'starter.en.md'}`
 
   return config.dictionary ? { ...config, starter } : { ...config, dictionary: starter }
 }

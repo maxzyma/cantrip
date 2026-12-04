@@ -49,6 +49,24 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(usage.unnamed_calls(text), [("Find failure early: Premortem", "List what could go wrong.")])
         self.assertEqual(usage.unnamed_calls(text.replace("List what", "Run a premortem on what")), [])
 
+    def test_both_starters_name_their_words(self):
+        folder = Path(usage.__file__).resolve().parent.parent / "dictionary"
+        english, chinese = (folder / "starter.en.md").read_text(), (folder / "starter.md").read_text()
+        # Compiled apart, so the lists differ; each must hold entries whose call names its own word.
+        for text in (english, chinese):
+            self.assertGreater(len(usage.load_terms(text)), 15)
+            self.assertEqual(usage.unnamed_calls(text), [])
+
+    def test_starter_follows_the_language(self):
+        config = self.home / ".config/cantrip"
+        config.mkdir(parents=True)
+        self.assertEqual(usage.starter(self.home, {}).name, "starter.en.md")
+        self.assertEqual(usage.starter(self.home, {"LANG": "zh_CN.UTF-8"}).name, "starter.md")
+        self.assertEqual(usage.starter(self.home, {"LC_ALL": "en_US.UTF-8", "LANG": "zh_CN.UTF-8"}).name, "starter.en.md")
+        (config / "config.json").write_text(json.dumps({"language": "zh-Hans"}))
+        self.assertEqual(usage.starter(self.home, {"LANG": "en_US.UTF-8"}).name, "starter.md")
+        self.assertEqual(usage.starter(self.home, {"CANTRIP_LANGUAGE": "en"}).name, "starter.en.md")
+
     def test_origins_exclusions_and_increment(self):
         main = self.project / "s1.jsonl"
         main.write_text(

@@ -32,7 +32,7 @@ ADOPTED_WINDOW = dt.timedelta(hours=1)
 FOLLOW_WINDOW = dt.timedelta(hours=1)
 # Cued at least this often and never followed: the word is listed as one the cues are not landing for.
 UNFOLLOWED_MIN_CUES = 5
-STARTER = Path(__file__).resolve().parent.parent / "dictionary" / "starter.md"
+DICTIONARIES = Path(__file__).resolve().parent.parent / "dictionary"
 SECTION = re.compile(r"^## (.+)\n((?:(?!^## ).*\n?)*)", re.M)
 # The entry layout is read as hooks/dictionary.ts reads it, Chinese and English forms alike; change them together.
 ALIASES = re.compile(r"^- \*\*(?:别名|Aliases)\*\*[：:]\s*(.+)$", re.M)
@@ -156,6 +156,13 @@ def setting(home, env, key):
     except (OSError, ValueError, AttributeError):
         value = None
     return value.strip() if isinstance(value, str) else ""
+
+
+def starter(home, env):
+    """The starter dictionary cantrip uses (hooks/config.ts): Chinese when the language is, else English."""
+    tags = [setting(home, env, "language"), *(env.get(key, "") for key in ("LC_ALL", "LC_MESSAGES", "LANG"))]
+    tag = next((t.strip().lower() for t in tags if t.strip()), "")
+    return DICTIONARIES / ("starter.md" if re.match(r"zh(?![a-z])", tag) else "starter.en.md")
 
 
 def ledger_path(home, env):
@@ -288,7 +295,7 @@ def main(argv=None, env=None):
     store = config_dir(args.home, env) / "usage"
     data, state_file = args.data or store / "data", args.state or store / "state.json"
     configured = setting(args.home, env, "dictionary")
-    dictionary = args.dictionary or (Path(configured) if configured else STARTER)
+    dictionary = args.dictionary or (Path(configured) if configured else starter(args.home, env))
     now = dt.datetime.now(dt.timezone.utc)
     try:
         if not dictionary.is_file():

@@ -35,14 +35,14 @@ Every agent reads one config file, `~/.config/cantrip/config.json` (`$XDG_CONFIG
 
 | Key | What it is |
 | --- | --- |
-| `dictionary` | Absolute path of a Markdown file with one `## ` section per method name. Unset: the starter dictionary that ships with cantrip. |
+| `dictionary` | Absolute path of a Markdown file with one `## ` section per method name. Unset: the starter dictionary that ships with cantrip, in your `language`. |
 | `ledger` | Absolute path of the JSONL ledger. Unset: `ledger.jsonl` beside the config. |
-| `language` | `zh` or `en` (any BCP 47 tag; only its language part is read). It decides the language of the sentences cantrip fills into the prompt for you to finish. Unset: the system locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), and English when that is not Chinese. |
+| `language` | `zh` or `en` (any BCP 47 tag; only its language part is read). It decides the language of the sentences cantrip fills into the prompt for you to finish, and which starter dictionary is used. Unset: the system locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), and English when that is not Chinese. |
 | `starterSeen` | Starter names you already had when you took your own dictionary. Written by the skill; see below. |
 
 `CANTRIP_DICTIONARY`, `CANTRIP_LEDGER` and `CANTRIP_LANGUAGE` override the file. When the dictionary cannot be read, the row above the prompt says so and offers `set dictionary`, which fills `Set the cantrip dictionary path: ` (`设置锦囊词典路径：` in Chinese) into the prompt; add the path and send it, and the skill writes the file. Writing the file by hand works the same.
 
-The starter dictionary, `dictionary/starter.md`, holds 22 method names, each with its original term and a source that was opened and read, in Chinese. It works with no config at all, and updates with the plugin. A dictionary you set is used alone; the two are never merged.
+The starter dictionary holds method names, each with its original term and a source that was opened and read. It comes in Chinese (`dictionary/starter.md`, 22 names) and in English (`dictionary/starter.en.md`, 23 names); `language` picks one. The English one is compiled for English, not translated: most names are shared, some belong to one language only. It works with no config at all, and updates with the plugin. A dictionary you set is used alone; the two are never merged.
 
 To change an entry, ask either agent to add or revise a word: the skill copies the starter file to `magic-words.md` beside config.json, points `dictionary` at the copy, and records the names it held in `starterSeen`. The plugin's own file is never edited, since an update replaces it. When a later version adds starter entries, one can be cued the way an unlisted name is: one at most, beside your own words, marked + because its source was checked. Adopting it adds its section to your dictionary. A word you deleted is not offered again. To see them all at once, ask what the starter dictionary has that yours lacks.
 
@@ -66,8 +66,7 @@ An entry may be written in English instead, and one dictionary may mix the two: 
 
 - A cue shows its entry as you wrote it. Nothing is translated, so a mixed dictionary gives a mixed row.
 - The row's own text (the name Cantrip, `settings`, the status phrases) is English everywhere.
-- `language` decides only the sentences filled into the prompt when you press `settings` or `set dictionary`, since you write on from them. On a Mac the terminal's locale is often `en_US.UTF-8` whatever language you use; set `"language": "zh"` to have them in Chinese.
-- The starter dictionary is in Chinese; an English one is not built yet.
+- `language` decides two things: the sentences filled into the prompt when you press `settings` or `set dictionary`, since you write on from them, and which starter dictionary is used while you have none of your own. On a Mac the terminal's locale is often `en_US.UTF-8` whatever language you use; set `"language": "zh"` for Chinese.
 
 ## What it does
 
@@ -99,7 +98,6 @@ Hits and read offsets live in `usage/` beside config.json; sessions are only rea
 
 ## Not built yet
 
-- An English starter dictionary.
 - Writing a full, source-checked dictionary entry when an unlisted name outside the starter dictionary is adopted.
 
 ## Development
