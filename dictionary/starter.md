@@ -14,12 +14,13 @@ cantrip 自带的入门词典，没有设置自己的词典时使用。每个词
 - **常见误用**：把同一方案换词写成多个选项，或一直发散而不进入选择。
 - **依据与效果**：原文中的概念与用词已核实；不是对整个智力模型或 AI 效果的背书，AI 调用效果待验证。
 
-## 追查前提：苏格拉底式追问（Socratic Questioning）
+## 追查前提：苏格拉底式提问（Socratic Questioning）
 
 - **原词与出处**：英语原词 *Socratic questioning*；Padesky《Socratic Questioning: Changing Minds or Guiding Discovery?》（1993），第 4–6 页。采用现代引导发现方法，不把英文名称冒充苏格拉底本人原话；见[原文 PDF](https://padesky.com/wp-content/uploads/2012/11/socquest.pdf)。
+- **别名**：苏格拉底式追问（改名前的名称或中文习惯说法，命中统计计入本条）。
 
 - **方法内核**：通过提问、倾听、总结与综合，帮助对方检查概念、依据和假设，形成自己的发现。
-- **一句调用**：用苏格拉底式追问检查我的判断。
+- **一句调用**：用苏格拉底式提问检查我的判断。
 - **执行标志**：问题使关键前提变得明确，并影响后续判断。
 - **常见误用**：无目的连问，或把预设答案藏在问题里。
 - **依据与效果**：现代方法的用词与步骤已核实；一般任务中的 AI 调用为应用性改写，不据此推断治疗效果，AI 调用效果待验证。
@@ -55,13 +56,24 @@ cantrip 自带的入门词典，没有设置自己的词典时使用。每个词
 
 ## 提前找失败：事前验尸（Premortem）
 
-- **原词与出处**：英语原词 *premortem*／*pre-mortem*；Gary Klein《Performing a Project Premortem》（2007）及作者的 *Pre-mortem Method of Risk Assessment* 说明。属于计划风险分析方法；见[HBR 2007](https://hbr.org/2007/09/performing-a-project-premortem)、[作者说明](https://www.gary-klein.com/premortem)。
+- **原词与出处**：英语原词 *premortem*／*pre-mortem*，与 *postmortem*（事后验尸）相对；中文名“事前验尸”见《哈佛商业评论》繁体中文版该文译本（“事前驗屍”）与中信出版社《思考，快与慢》第 24 章；Gary Klein《Performing a Project Premortem》（2007）及作者的 *Pre-mortem Method of Risk Assessment* 说明。属于计划风险分析方法；见[HBR 2007](https://hbr.org/2007/09/performing-a-project-premortem)、[作者说明](https://www.gary-klein.com/premortem)。
 
 - **方法内核**：假设计划已经失败，倒推可能原因，再制定预防和观察动作。
 - **一句调用**：对这个计划做事前验尸。
 - **执行标志**：风险与计划条件相关，且有能改变行动的信号或措施。
 - **常见误用**：把想象出的失败当作已经证实的预测，或只列泛泛风险。
 - **依据与效果**：作者的方法名称与操作说明已核实；AI 调用效果待验证。
+
+## 独立挑战方案：红队演练（Red Teaming）
+
+- **原词与出处**：英语原词 *red teaming*；英国国防部《Red Teaming Handbook》第三版（2021）第 1.9 段：“the independent application of a range of structured, creative and critical thinking techniques to assist the end user make a better-informed decision or produce a more robust product”。属于决策支持方法；该手册未见中文译本。Hoffman《Red Teaming》简体版（《打胜仗的策略》，天津科学技术出版社 2020）作“红队策略”，“策略”为译者所加；官方文件中的“红队测试”指安全与 AI 测试，范围较窄。“红队演练”无译本出处，反向翻译检测稳定还原为 red teaming，据此使用；见[手册页面](https://www.gov.uk/government/publications/a-guide-to-red-teaming)。
+- **别名**：红队、红队策略、red team（改名前的名称或中文习惯说法，命中统计计入本条）。
+
+- **方法内核**：由独立于方案作者的立场质疑其假设，找出它会怎样失败、对手会怎样击破它，让决定在定稿前依据更充分。
+- **一句调用**：对这个方案做红队演练。
+- **执行标志**：质疑针对本方案自身的假设，并指出哪里需要改变；立场独立于作者，发现与已证实的事实分开标明。
+- **常见误用**：为批评而批评，或只列泛泛风险。手册所说的是一组技术，复杂问题由独立小组用数小时完成；模型质疑自己的草稿只是借用这种思路，不是正式红队。安全领域的同名做法指经授权的模拟攻击，不在本条范围。
+- **依据与效果**：定义已在手册第三版核实（2026-12-04 打开）；首创者未查。AI 调用效果待验证。
 
 ## 检验依赖条件：反事实推理（Counterfactual Reasoning）
 
@@ -83,6 +95,16 @@ cantrip 自带的入门词典，没有设置自己的词典时使用。每个词
 - **常见误用**：把最短、最直观的说法直接当成真相。
 - **依据与效果**：拉丁语表述与原文位置已核实；用于比较解释是应用性概括，不能保证最简解释一定为真。AI 调用效果待验证。
 
+## 砍掉眼下不需要的：YAGNI（You Aren't Gonna Need It）
+
+- **原词与出处**：英语原词 *Yagni*，“You Aren't Gonna Need It”的首字母缩写，无通行中文名；Martin Fowler《Yagni》（2015-05-26）称它是极限编程（Extreme Programming）的口诀，并把这句话追溯到 Kent Beck 与 Chet Hendrickson 的一次对话。属于工程实践原则；见[Fowler 2015](https://martinfowler.com/bliki/Yagni.html)。
+
+- **方法内核**：推测软件将来会需要的能力，现在不做。
+- **一句调用**：用 YAGNI 审视这个设计。
+- **执行标志**：设计的每一部分都对应今天已有的需要；被省掉的部分逐项列出，并写明什么情况下再加回来。
+- **常见误用**：拿它当作不维护代码质量的理由。按 Fowler 的说明，它只针对为推测中的功能而做的能力，不针对让软件更易修改的投入。用在软件之外属于借鉴。
+- **依据与效果**：定义、Fowler 所述的来历与适用边界已在其页面核实（2026-12-04 打开）；那次对话本身未查。AI 调用效果待验证。
+
 ## 缩小排查范围：最小可复现实例（Minimal Reproducible Example）
 
 - **原词与出处**：英语原词 *minimal, reproducible example*（MRE）；Stack Overflow 官方帮助页《How to create a Minimal, Reproducible Example》。属于工程实践，未据此认定该网站首创；见[Stack Overflow 帮助页](https://stackoverflow.com/help/minimal-reproducible-example)。
@@ -92,6 +114,16 @@ cantrip 自带的入门词典，没有设置自己的词典时使用。每个词
 - **执行标志**：别人能按实例重现问题；删减后仍保留目标故障。
 - **常见误用**：只缩短描述却没有验证，或删掉关键依赖导致故障消失。
 - **依据与效果**：官方方法名称及最小、完整、可复现的要求已核实；AI 调用效果待验证。
+
+## 找出从哪次改动开始坏：Bisect（git bisect）
+
+- **原词与出处**：英语原词 *bisect*，出自 Git 命令 *git bisect*；手册原文“Use binary search to find the commit that introduced a bug”，官方中文版写作“使用二分搜索算法来查找项目历史中哪个提交引入了一个错误”。以命令得名的工程实践。二分搜索（binary search）是它使用的算法，不是这个做法的名称，所以以原词作名称；见[git-bisect 手册](https://git-scm.com/docs/git-bisect)、[官方中文版](https://git-scm.com/docs/git-bisect/zh_HANS-CN)。
+
+- **方法内核**：取一个已知正常的状态和一个已知出错的状态，测试中点，不断把范围减半，直到找出引入问题的那次改动。
+- **一句调用**：用 bisect 定位引入这个问题的改动。
+- **执行标志**：写明已知正常点、已知出错点和一个能区分两者的测试；每一步把范围减半，结果是一次具体的改动。
+- **常见误用**：用在时好时坏的故障或多处改动相互作用的问题上，会指向错误的位置。它需要有序的历史和每次结果一致的测试。对提交以外的对象（配置、数据、文档章节）减半属于借鉴。找到的是行为从哪里变的，还不是原因。
+- **依据与效果**：命令名称行与搜索过程的描述已在手册英文版和官方中文版核实（2026-12-04 打开）。AI 调用效果待验证。
 
 ## 比较多目标取舍：帕累托最优（Pareto Optimality）
 
@@ -113,11 +145,12 @@ cantrip 自带的入门词典，没有设置自己的词典时使用。每个词
 - **常见误用**：混用价格、算力、用电与人工时间；只看到前后总量上升就断言悖论成立；忽略新增产出的价值，把总消耗上升直接判作方案失败。
 - **依据与效果**：原始论证见 Jevons《The Coal Question》第 VII 章。用于 AI 提示词属于基于概念的推断，调用效果待验证。
 
-## 用证据讲清判断：主张—证据方法（Assertion-Evidence Approach）
+## 用证据讲清判断：Assertion-Evidence Approach
 
 - **原词与出处**：英语 *assertion-evidence approach*；属于演示表达方法。Michael Alley 主编的官方教程 Step 2–3 给出原则与做法；见[官方教程](https://www.assertion-evidence.org/tutorial.html)。
+- **别名**：主张—证据方法、论点—论据、assertion-evidence（改名前的名称或中文习惯说法，命中统计计入本条）。
 - **适用卡点与方法内核**：汇报只有主题标题和要点，听众难以判断讲者的结论及依据。先写完整句子表达主张，再选择支持它的图形证据，次要细节放入备注。原方法面向演示文稿，迁移到其他材料时需另行判断适用性。
-- **一句调用**：用主张—证据方法重构这份汇报。
+- **一句调用**：用 Assertion-Evidence 方法重构这份汇报。
 - **执行标志**：标题包含具体判断；读者能指出图形中的哪项证据支持判断；主张强度不超过证据，缺口可见。
 - **常见误用**：只把主题标题改成口号；用装饰图充当证据；先定结论再编造数据；把演示方法扩大为所有文档都必须图形化。
 - **依据与效果**：官方原词和操作原则已核实；上述调用为自拟示例，尚无模型对照案例，AI 调用效果待验证。
@@ -131,11 +164,12 @@ cantrip 自带的入门词典，没有设置自己的词典时使用。每个词
 - **常见误用**：为填满画布编造需求；混合不同客户群体；把功能改写成收益就宣布匹配成立；把画布当作市场验证结果。
 - **依据与效果**：官方原词与工具用途已核实；上述调用为自拟示例，尚无模型对照案例，AI 调用效果待验证。
 
-## 推广已验证的改进：横向展开（Yokoten）
+## 推广已验证的改进：横展（Yokoten）
 
-- **原词与出处**：日语「横展」（よこてん），罗马字 *yokoten*；英文释义 *horizontal expansion*，中文采用“横向展开”。属于精益学习与改善实践。日语用例见《豊田自動織機レポート2017》“青空市場”专题，英文方法说明见 Lean Enterprise Institute 的 José R. Ferro（2025）；见[豊田自動織機レポート2017](https://www.toyota-shokki.co.jp/investors/items/TICOReport2017_J_p28-31_special_feature2.pdf)、[Lean Enterprise Institute](https://www.lean.org/the-lean-post/articles/yokoten-capturing-and-sharing-best-practices/)。
+- **原词与出处**：日语「横展」（よこてん），罗马字 *yokoten*；英文释义 *horizontal expansion*；词典以日语原词“横展”作名称，“横向展开”是中文习惯说法。属于精益学习与改善实践。日语用例见《豊田自動織機レポート2017》“青空市場”专题，英文方法说明见 Lean Enterprise Institute 的 José R. Ferro（2025）；见[豊田自動織機レポート2017](https://www.toyota-shokki.co.jp/investors/items/TICOReport2017_J_p28-31_special_feature2.pdf)、[Lean Enterprise Institute](https://www.lean.org/the-lean-post/articles/yokoten-capturing-and-sharing-best-practices/)。
+- **别名**：横向展开（改名前的名称或中文习惯说法，命中统计计入本条）。
 - **适用卡点与方法内核**：一个地方已有有效改进，其他适用对象仍重复同类问题。理解改进生效的条件，寻找可迁移对象，根据目标场景调整并验证；同类问题排查是其中一种应用。
-- **一句调用**：对这项已验证的改进做横向展开。
+- **一句调用**：对这项已验证的改进做横展。
 - **执行标志**：给出原场景的验证依据及目标对象的适用性证据；区分复制、调整和排除的理由，检查迁移后的实际结果。
 - **适用边界与常见误用**：尚无有效改进时先验证原方案；名称相同或外观相似不足以支持推广。不能将未证实的修复批量扩散，也不能把发出通知、批量替换或全局统一当作改进已生效。
 - **依据与效果**：日语原词用例及英文实践说明已核实，首创者与最早命名未核实；调用句为自拟示例，AI 调用效果待验证。
@@ -150,18 +184,20 @@ cantrip 自带的入门词典，没有设置自己的词典时使用。每个词
 - **适用边界与常见误用**：明确、低影响的单点修正不必套完整流程。填满八栏不等于完成处置；AI 不能虚构团队确认、测试结果或根因，也不能用有限轮未复现宣称永久解决。
 - **依据与效果**：流程名称与阶段职责已核实，首创历史未在本轮核实；调用句为自拟示例，AI 调用效果待验证。
 
-## 让读者理解并使用：清晰语言（Plain Language）
+## 让读者理解并使用：简明语言（Plain Language）
 
 - **原词与出处**：英语 *plain language*；属于面向读者的写作与信息设计实践。原词见 Digital.gov《Plain language guide series》；GOV.UK《Functional Standards writing style guide》提供 *plain English* 的写作要求。后者是英语场景的实践说明，本文将面向读者的原则用于中文，中文表达需另行核验。见[Digital.gov](https://digital.gov/guides/plain-language)、[GOV.UK](https://www.gov.uk/government/publications/handbook-for-standard-managers/functional-standards-writing-style-guide)。
+- **别名**：清晰语言（改名前的名称或中文习惯说法，命中统计计入本条）。
 - **适用卡点与方法内核**：材料有套话、费解术语或冗长句式，读者难以理解或采取行动。先确认读者和任务，使用熟悉且准确的词，说明对象与动作，删除没有信息增量的表达；必要术语保留并解释。
 - **一句调用**：用 Plain Language 为【读者】改写这份材料。
 - **执行标志**：目标读者能找到要用的信息，说清主要意思和适用条件；改写与原意相符，具体化的内容有依据。重要材料结合下文的复述测试验证理解。
 - **适用边界与常见误用**：术语是否必要取决于读者和用途；不机械禁用抽象词、列表或标点，不把专业精度换成口语感。文风自然不能证明事实正确，也不能用于判断文本是否由 AI 生成。
 - **依据与效果**：现代原词与官方实践原则已核实，首创历史未核实；调用句为自拟示例，AI 调用效果待验证，尚无真实读者理解改善的实验结果。
 
-## 先交代判断：结论先行（BLUF）
+## 先交代判断：BLUF（Bottom Line Up Front）
 
 - **原词与出处**：英语 *Bottom Line Up Front*，简称 *BLUF*；属于沟通与写作原则。美国陆军《Basic Leader Course Course Management Plan》（2019 年 3 月）写作评分说明使用该名称；见[美国陆军 BLC 课程管理计划](https://home.army.mil/bragg/application/files/9315/5475/8191/BLC_CMP_March_2019.pd.pdf)。该用例不作首创证明。
+- **别名**：结论先行（改名前的名称或中文习惯说法，命中统计计入本条）。
 - **适用卡点与方法内核**：读者看完背景与分析仍找不到回答。把主要判断、建议或请求放在开头，再提供理解它所需的依据。
 - **一句调用**：用 BLUF 回答这个问题。
 - **执行标志**：开头直接回答当前问题，后文支持该回答；必要条件与结论放在一起，读者无需翻到末尾才知道主张。
@@ -195,11 +231,12 @@ cantrip 自带的入门词典，没有设置自己的词典时使用。每个词
 - **适用边界与常见误用**：可以先用文本或关系表建模，不强制采用 OWL 或专门工具。依赖关系不能直接推成包含关系，概念图也不能直接等同目录树；形式一致不能证明领域事实真实。不要把普通词表冒充完整本体，或把真实业务约束当成可随意改写的建模选择。
 - **依据与效果**：作者指南中的概念定义、建模实践与能力问题验证方式已核实；采用的是现代知识工程用法，未核实名称首创历史。调用句为自拟示例，AI 调用效果待验证。
 
-## 隔离变化的影响：信息隐藏（Information Hiding）
+## 隔离变化的影响：信息隐蔽（Information Hiding）
 
 - **原词与出处**：英语 *information hiding*；*information* 在此包括设计决定，*hiding* 指其他模块无需依赖其内部细节。属于模块设计原则；Parnas（1972）《On the Criteria To Be Used in Decomposing Systems into Modules》的“The Criteria”与“Conclusion”阐述该原则，*modularization*（模块化）是其应用问题，不是同义词。见[Parnas 1972](https://doi.org/10.1145/361598.361623)。
+- **别名**：信息隐藏（改名前的名称或中文习惯说法，命中统计计入本条）。
 - **适用卡点与方法内核**：一个内部决定改变，就迫使多处共同修改。围绕困难或可能变化的设计决定划分责任，以稳定接口限制其他部分对其内部表示的依赖。
-- **一句调用**：用信息隐藏检验这套维护边界。
+- **一句调用**：用信息隐蔽检验这套维护边界。
 - **执行标志**：指出各部分封装哪项决定、外部依赖哪个接口；用具体变化情境检查影响范围，并识别泄露到其他部分的内部细节。
 - **适用边界与常见误用**：原方法针对软件模块；迁移到文档维护是设计借鉴，不是原文规定的目录方案。隐藏不等于保密、删去必要依据或藏起限制；仅移动文件不能消除依赖。共同修改可提示边界问题，但不足以单独证明必须合并；契约本身改变仍可能需要协同修改。
 - **依据与效果**：1972 年论文的原词与论证已核读大学转载文本，出版信息有 ACM 记录；转载方注明不保证逐字准确，本次未对照原始扫描版，不作首次提出年份断言。调用句为自拟示例，AI 调用效果待验证。

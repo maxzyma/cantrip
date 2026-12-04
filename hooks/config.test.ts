@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { configDir, languageOf, parseConfig } from './config'
+import { configDir, languageChoice, languageOf, parseConfig, withLanguage } from './config'
 
 test('the config dir follows XDG, else ~/.config', () => {
   expect(configDir('/x', '/h')).toBe('/x/cantrip')
@@ -31,4 +31,15 @@ test('language: the setting, then the POSIX locale, then English', () => {
   expect(parseConfig('{"language":"zh"}', dir, { language: 'en' }).language).toBe('en')
   expect(parseConfig('{}', dir, {}, [undefined, undefined, 'zh_CN.UTF-8']).language).toBe('zh')
   expect(parseConfig('{"language":7}', dir, {}, ['en_US.UTF-8']).language).toBe('en')
+})
+
+test('setting the language keeps every other key; a broken file is left alone', () => {
+  expect(languageChoice('{"language":"zh-Hans"}')).toBe('zh')
+  expect(languageChoice('{"dictionary":"/d.md"}')).toBe('auto')
+  expect(languageChoice(undefined)).toBe('auto')
+  expect(JSON.parse(withLanguage('{"dictionary":"/d.md","language":"zh"}', 'en') ?? '')).toEqual({ dictionary: '/d.md', language: 'en' })
+  expect(JSON.parse(withLanguage('{"dictionary":"/d.md","language":"zh"}', 'auto') ?? '')).toEqual({ dictionary: '/d.md' })
+  expect(JSON.parse(withLanguage(undefined, 'zh') ?? '')).toEqual({ language: 'zh' })
+  expect(withLanguage('not json', 'zh')).toBe(undefined)
+  expect(withLanguage('[1]', 'zh')).toBe(undefined)
 })

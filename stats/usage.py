@@ -192,7 +192,7 @@ def adoptions(path):
     return [(session, row["word"], at) for session, at, row in ledger_rows(path, "adopted") if "word" in row]
 
 
-def followed(path, hits):
+def followed(path, hits, name_of=lambda word: word):
     """Per word [times cued, times the person's next prompt named it].
 
     Next prompt: a user hit in the same session before the next cue there, within FOLLOW_WINDOW."""
@@ -207,7 +207,7 @@ def followed(path, hits):
         if index + 1 < len(cued) and cued[index + 1][0] == session:
             end = min(end, cued[index + 1][1])
         for word in row.get("words") or []:
-            name = word.get("name") if isinstance(word, dict) else None
+            name = name_of(word.get("name")) if isinstance(word, dict) else None
             count = counts.setdefault(name, [0, 0])
             count[0] += 1
             count[1] += any(at <= when <= end for when in said.get((session, name), []))
@@ -225,7 +225,9 @@ def adopted(hit, taken):
 
 def scan(home, terms, state, env=None):
     """Return (hits, files_read); mutates state offsets. Origin `cue` marks a prompt cantrip filled in."""
-    taken = adoptions(ledger_path(home, os.environ if env is None else env))
+    name_of = current(terms)
+    taken = [(session, name_of(word), at)
+             for session, word, at in adoptions(ledger_path(home, os.environ if env is None else env))]
     sources = [("claude", p, claude_prompts) for p in sorted((home / ".claude/projects").rglob("*.jsonl"))]
     history = home / ".codex/history.jsonl"
     if history.is_file():
@@ -243,6 +245,12 @@ def scan(home, terms, state, env=None):
                 hit = {"ts": stamp, "product": product, "session": session, "origin": origin, "word": word}
                 hits.append({**hit, "origin": "cue"} if adopted(hit, taken) else hit)
     return hits, files_read
+
+
+def current(terms):
+    """Map a recorded word to its entry's name today: a renamed entry keeps its old name as an alias, and its history."""
+    known = {match: name for name, matches in terms.items() for match in matches}
+    return lambda word: known.get(str(word).lower(), word)
 
 
 def summarize(hits, terms, now):
@@ -263,11 +271,11 @@ def summarize(hits, terms, now):
     return table, stale
 
 
-def read_hits(data_dir):
+def read_hits(data_dir, name_of=lambda word: word):
     hits = []
     for path in sorted(data_dir.glob("*.jsonl")):
         hits += [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    return hits
+    return [{**hit, "word": name_of(hit["word"])} for hit in hits]
 
 
 def unnamed_calls(text):
@@ -319,13 +327,13 @@ def main(argv=None, env=None):
             state_file.parent.mkdir(parents=True, exist_ok=True)
             state_file.write_text(json.dumps(state))
         if args.command == "scan":
-            _, stale = summarize(read_hits(data), terms, now)
+            _, stale = summarize(read_hits(data, current(terms)), terms, now)
             print(json.dumps({"files": files_read, "hits": len(hits), "stale": stale},
                              ensure_ascii=False))
         else:
-            all_hits = read_hits(data)
+            all_hits = read_hits(data, current(terms))
             table, stale = summarize(all_hits, terms, now)
-            cues = followed(ledger_path(args.home, env), all_hits)
+            cues = followed(ledger_path(args.home, env), all_hits, current(terms))
             print("| word | user calls | user sessions | cued | followed in the next prompt | sessions adopted from a cue "
                   "| sessions delegated to an agent | automated sessions | last user call |\n"
                   "|---|---|---|---|---|---|---|---|---|")

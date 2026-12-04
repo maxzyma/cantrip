@@ -48,9 +48,41 @@ export function parseConfig(text: string | undefined, dir: string, env: Partial<
   return { dictionary: pick('dictionary'), ledger: pick('ledger') || `${dir}/ledger.jsonl`, language: languageOf(pick('language'), ...locale), seen }
 }
 
+/** What the file itself says: `auto` when it names no language, so the system locale decides. */
+export type LanguageChoice = Language | 'auto'
+
+export function languageChoice(text: string | undefined): LanguageChoice {
+  try {
+    const set = (JSON.parse(text || '{}') as { language?: unknown }).language
+
+    return typeof set === 'string' && set.trim() ? languageOf(set) : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+
+/** The file's text with the language set, every other key kept; `auto` removes the key. A file that is not a JSON object is left alone: undefined. */
+export function withLanguage(text: string | undefined, choice: LanguageChoice): string | undefined {
+  let file: unknown
+  try {
+    file = JSON.parse(text?.trim() ? text : '{}')
+  } catch {
+    return undefined
+  }
+  if (typeof file !== 'object' || file === null || Array.isArray(file)) return undefined
+  const { language: _, ...rest } = file as Record<string, unknown>
+
+  return `${JSON.stringify(choice === 'auto' ? rest : { ...rest, language: choice }, null, 2)}\n`
+}
+
+export async function configFile($: EngineInterface): Promise<string> {
+  return `${configDir(await $.env.get('XDG_CONFIG_HOME'), (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')))}/config.json`
+}
+
 export async function loadConfig($: EngineInterface): Promise<Config> {
-  const dir = configDir(await $.env.get('XDG_CONFIG_HOME'), (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')))
-  const text = await $.fs.read(`${dir}/config.json`).catch(() => undefined)
+  const file = await configFile($)
+  const dir = file.slice(0, -'/config.json'.length)
+  const text = await $.fs.read(file).catch(() => undefined)
 
   // With no language set, the POSIX locale decides, in POSIX's own order of precedence.
   const locale = [await $.env.get('LC_ALL'), await $.env.get('LC_MESSAGES'), await $.env.get('LANG')]

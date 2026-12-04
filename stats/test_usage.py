@@ -142,6 +142,20 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(usage.main(["report", "--home", str(self.home)], env={}), 0)
         self.assertEqual(len(usage.read_hits(config / "usage/data")), 1)  # offsets kept: no double count
 
+    def test_a_renamed_entry_keeps_its_history(self):
+        terms = usage.load_terms("## 分析整体关联：系统思考（Systems Thinking）\n\n- **别名**：系统思维。\n")
+        name_of = usage.current(terms)
+        data = self.home / "data"
+        data.mkdir()
+        (data / "m.jsonl").write_text(json.dumps(
+            {"ts": "2026-01-01T00:05:00Z", "session": "s1", "origin": "user", "word": "系统思维"}) + "\n")
+        hits = usage.read_hits(data, name_of)
+        self.assertEqual(hits[0]["word"], "系统思考")
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(json.dumps({"at": "2026-01-01T00:00:00Z", "session": "s1", "event": "cued",
+                                      "words": [{"name": "系统思维", "score": 80}]}))
+        self.assertEqual(usage.followed(ledger, hits, name_of), {"系统思考": [1, 1]})
+
     def test_followed_counts_the_next_prompt_only(self):
         ledger = self.home / "ledger.jsonl"
         cue = lambda at, *names: json.dumps({"at": at, "session": "s1", "event": "cued",

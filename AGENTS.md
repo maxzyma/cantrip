@@ -8,7 +8,8 @@ Every design starts from these. Name the ones a change touches and derive the me
 - **One dictionary in use.** It is the person's own file, read and edited directly. The starter dictionary is used only when none is set, and the two are never merged.
 - **The person's choices stand.** An update never overwrites their dictionary, and a word they deleted is not offered again.
 - **Whether a word is listed is decided by the program.** The model only proposes names and scores.
-- **An entry is shown as the person wrote it.** Nothing is translated. The row's own text is English; `language` decides only what the person writes on from: the sentences filled into the prompt.
+- **An entry is shown as the person wrote it.** Nothing is translated. `language` decides the row's own text, the sentence filled into the prompt, and which starter dictionary is used. Every string the row draws lives in `TEXT` in `hooks/register.tsx`, in each language.
+- **A setting with a few known values is set by one press in the row.** Only a value that must be typed (a path) goes through a sentence filled into the prompt.
 
 ## The row above the prompt
 

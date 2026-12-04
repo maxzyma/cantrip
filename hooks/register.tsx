@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Cue, Phase, Setup } from '../types'
 import { candidatesOf, parseDictionary, sectionOf, toCues, withSection } from './dictionary'
 import { offerEval, registerEval } from './eval'
-import { loadConfig, type Config, type Language } from './config'
+import { configFile, languageChoice, loadConfig, withLanguage, type Config, type Language, type LanguageChoice } from './config'
 import { cells, fit, lead, marker } from './layout'
 import { MAX_CUES, MIN_SCORE, PRODUCTION_VARIANT, RULES, matchPrompt } from './match'
 
@@ -14,26 +14,65 @@ const setup = atom({ plugin: 'cantrip', key: 'setup' } as const, null as Setup |
 const phase = atom({ plugin: 'cantrip', key: 'phase' } as const, 'waiting' as Phase)
 // "not now": the setup notice stays away for the rest of this session.
 const dismissed = atom({ plugin: 'cantrip', key: 'dismissed' } as const, false)
+// `settings` opens the row's second state, as ponytail's band does: each setting with its choices, one press to set.
+// It holds the language shown as chosen, so a press redraws the row; false when closed.
+const settingsOpen = atom({ plugin: 'cantrip', key: 'settingsOpen' } as const, false as LanguageChoice | false)
 
-// Filled into the prompt, never sent: the magic-words skill writes the config file from the reply.
-// The person writes on from these, so they follow the config's language; the row's own text is English.
-const FILLED: Record<Language, { setDictionary: string; editConfig: string }> = {
-  zh: { setDictionary: '设置锦囊词典路径：', editConfig: '修改锦囊配置：' },
-  en: { setDictionary: 'Set the cantrip dictionary path: ', editConfig: 'Change the cantrip config: ' },
+// A path cannot be picked from buttons, so it is typed: this is filled into the prompt, never sent, and the
+// magic-words skill writes the config once the person adds the path and sends it. The person writes on from it,
+// so it follows the config's language; the row's own text is English.
+const TEXT = {
+  en: {
+    brand: 'Cantrip',
+    settings: 'settings',
+    setDictionaryPath: 'Set the cantrip dictionary path: ',
+    empty: { waiting: 'cues appear here after each turn', running: 'matching after this turn', matching: 'matching…', done: 'no cue fits this turn' },
+    unreadable: 'dictionary not readable',
+    setDictionary: 'set dictionary',
+    notNow: 'not now',
+    language: 'language',
+    dictionary: 'dictionary',
+    starter: 'starter',
+    change: 'change',
+    close: 'close',
+    draft: 'the prompt holds a draft; send or clear it first',
+    badConfig: 'config.json is not valid JSON; fix it first',
+    notAdded: (name: string) => `could not add ${name} to the dictionary`,
+    notMatched: 'could not match this turn',
+  },
+  zh: {
+    brand: '锦囊',
+    settings: '设置',
+    setDictionaryPath: '设置锦囊词典路径：',
+    empty: { waiting: '回合结束后在这里提示魔法词', running: '本轮结束后匹配', matching: '匹配中…', done: '这轮没有合适的词' },
+    unreadable: '词典文件读不到',
+    setDictionary: '设置词典',
+    notNow: '本次不提示',
+    language: '语言',
+    dictionary: '词典',
+    starter: '入门词典',
+    change: '更换',
+    close: '关闭',
+    draft: '输入框里有草稿，先发送或清空',
+    badConfig: 'config.json 不是合法的 JSON，先修好它',
+    notAdded: (name: string) => `没能把${name}加入词典`,
+    notMatched: '这一轮没能匹配',
+  },
+} satisfies Record<Language, { empty: Record<Phase, string> } & Record<string, unknown>>
+const OURS = [TEXT.en.setDictionaryPath, TEXT.zh.setDictionaryPath]
+const LANGUAGES: LanguageChoice[] = ['auto', 'zh', 'en']
+// Room for the settings row at 80 columns beside the brand, the language buttons and `change`/`close`.
+const NAME_CELLS = 16
+
+/** A draft the person typed is theirs and is not replaced; an empty box, or one still holding a sentence cantrip filled, is. */
+export function mayFill(draft: string, ours: string[] = OURS): boolean {
+  return !draft.trim() || ours.some(sentence => sentence.trim() === draft.trim())
 }
-const BRAND = 'Cantrip'
-const SETTINGS = 'settings'
 
 // A brand color apart from the theme's keys, so no other row shares it; mid luminance reads on light and dark.
 const BRAND_COLOR = '#E0569E'
 const GAP = 3
 
-const WHEN_EMPTY: Record<Phase, string> = {
-  waiting: 'cues appear here after each turn',
-  running: 'matching after this turn',
-  matching: 'matching…',
-  done: 'no cue fits this turn',
-}
 
 // $.fs has no append: read, then write the file whole. $.fs.write creates the directory.
 async function record($: EngineInterface, file: string, row: Record<string, unknown>) {
@@ -46,7 +85,7 @@ async function record($: EngineInterface, file: string, row: Record<string, unkn
  * Adopting a starter cue is choosing the word: its starter section goes into the person's dictionary as written.
  * Read first and written whole; nothing is written when either file cannot be read or the word is already there.
  */
-async function addFromStarter($: EngineInterface, { dictionary, starter }: Config, name: string): Promise<boolean> {
+async function addFromStarter($: EngineInterface, { dictionary, starter, language }: Config, name: string): Promise<boolean> {
   try {
     if (!starter) return false
     const [markdown, starterText] = await Promise.all([$.fs.read(dictionary), $.fs.read(starter)])
@@ -56,7 +95,7 @@ async function addFromStarter($: EngineInterface, { dictionary, starter }: Confi
 
     return true
   } catch {
-    $.ui.status(`cantrip: could not add ${name} to the dictionary`)
+    $.ui.status(TEXT[language].notAdded(name))
 
     return false
   }
@@ -128,7 +167,7 @@ export const register: Register = on => {
     $.clock.after(0, () => {
       void suggest($, e.answer).catch(async () => {
         await update($, phase, () => 'done' as const)
-        $.ui.status('cantrip: could not match this turn')
+        $.ui.status(TEXT[(await loadConfig($)).language].notMatched)
       })
     })
 
@@ -145,16 +184,33 @@ export const register: Register = on => {
     const stack = (mine: NonNullable<typeof below>) => (below ? <Box flexDirection="column">{below}{mine}</Box> : mine)
     // Mouse only: no hotkeys, so a digit typed into the prompt is never taken as an adoption.
     // The config is read when pressed, so a language just set applies without a restart.
-    const fillIn = async (which: keyof (typeof FILLED)[Language]) =>
-      $.prompt.fill({ text: FILLED[(await loadConfig($)).language][which], mode: 'replace' })
+    // Read on every draw, so a language just set shows at once.
+    const config = await loadConfig($)
+    const t = TEXT[config.language]
+    const fillIn = async (): Promise<boolean> => {
+      // A build without $.prompt.read gives no draft to keep: fill as before.
+      const draft = await Promise.resolve().then(() => $.prompt.read()).then(box => box.text, () => '')
+      if (!mayFill(draft)) {
+        $.ui.status(t.draft)
+
+        return false
+      }
+      await $.prompt.fill({ text: TEXT[(await loadConfig($)).language].setDictionaryPath, mode: 'replace' })
+
+      return true
+    }
+    const openSettings = async () => {
+      const chosen = languageChoice(await $.fs.read(await configFile($)).catch(() => undefined))
+      await update($, settingsOpen, () => chosen)
+    }
     const brand = (
       <Text>
-        <Text bold color={BRAND_COLOR}>✦</Text> <Text bold>{BRAND}</Text>
+        <Text bold color={BRAND_COLOR}>✦</Text> <Text bold>{t.brand}</Text>
       </Text>
     )
     const settings = (
-      <Button key="settings" plain dimColor onPress={() => void fillIn('editConfig')}>
-        {SETTINGS}
+      <Button key="settings" plain dimColor onPress={() => void openSettings()}>
+        {t.settings}
       </Button>
     )
 
@@ -165,19 +221,60 @@ export const register: Register = on => {
         await update($, setup, () => null)
       }
       const fill = async () => {
-        await fillIn('setDictionary')
-        await update($, setup, () => null)
+        if (await fillIn()) await update($, setup, () => null)
       }
 
       return stack(
         <Box gap={2}>
           {brand}
-          <Text dimColor>dictionary not readable</Text>
+          <Text dimColor>{t.unreadable}</Text>
           <Button key="set" plain onPress={() => void fill()}>
-            set dictionary
+            {t.setDictionary}
           </Button>
           <Button key="later" plain dimColor onPress={() => void quiet()}>
-            not now
+            {t.notNow}
+          </Button>
+        </Box>
+      )
+    }
+
+    const chosen = await read($, settingsOpen)
+    if (chosen) {
+      const file = await configFile($)
+      const close = () => update($, settingsOpen, () => false as const)
+      const setLanguage = async (choice: LanguageChoice) => {
+        // Read again at the press: the skill or an editor may have changed the file since the row was drawn.
+        const updated = withLanguage(await $.fs.read(file).catch(() => undefined), choice)
+        if (updated === undefined) return $.ui.status(t.badConfig)
+        await $.fs.write(file, updated)
+        await update($, settingsOpen, () => choice)
+      }
+      const change = async () => {
+        if (await fillIn()) await close()
+      }
+      const name = config.dictionary === config.starter ? t.starter : (config.dictionary.split('/').at(-1) ?? '')
+
+      return stack(
+        <Box gap={GAP} width={width}>
+          {brand}
+          <Box gap={1}>
+            <Text dimColor>{t.language}</Text>
+            {LANGUAGES.map(choice => (
+              <Button key={choice} plain dimColor={choice !== chosen} onPress={() => void setLanguage(choice)}>
+                {choice === chosen ? <Text bold>[{choice}]</Text> : choice}
+              </Button>
+            ))}
+          </Box>
+          <Box gap={1}>
+            <Text dimColor>{t.dictionary}</Text>
+            <Text>{cells(name) > NAME_CELLS ? `…${name.slice(-(NAME_CELLS - 1))}` : name}</Text>
+            <Button key="change" plain onPress={() => void change()}>
+              {t.change}
+            </Button>
+          </Box>
+          <Box flexGrow={1} />
+          <Button key="close" plain dimColor onPress={() => void close()}>
+            {t.close}
           </Button>
         </Box>
       )
@@ -203,13 +300,13 @@ export const register: Register = on => {
     // The sticking point leads to the name: recall needs the situation tied to the word. On a narrow
     // terminal it gives way, then the lowest cues do, so the row never wraps: brand, spacer and settings take the rest.
     const busy = shown.length > 0 && now === 'matching'
-    const fixed = cells(`✦ ${BRAND}`) + cells(SETTINGS) + GAP + (busy ? cells(WHEN_EMPTY.matching) + GAP : 0)
+    const fixed = cells(`✦ ${t.brand}`) + cells(t.settings) + GAP + (busy ? cells(t.empty.matching) + GAP : 0)
     const room = width === undefined ? undefined : width - fixed
 
     return stack(
       <Box gap={GAP} width={width}>
         {brand}
-        {shown.length === 0 && <Text dimColor>{WHEN_EMPTY[now]}</Text>}
+        {shown.length === 0 && <Text dimColor>{t.empty[now]}</Text>}
         {fit(shown, room, GAP).map(({ cue, withTrigger }) => (
           <Button
             key={cue.name}
@@ -224,7 +321,7 @@ export const register: Register = on => {
             {marker(cue) && <Text bold color={marker(cue)?.color}>{marker(cue)?.text}</Text>}
           </Button>
         ))}
-        {busy && <Text dimColor>{WHEN_EMPTY.matching}</Text>}
+        {busy && <Text dimColor>{t.empty.matching}</Text>}
         {/* settings at the right edge, as ponytail's controls: its place never moves with the cues. */}
         <Box flexGrow={1} />
         {settings}
