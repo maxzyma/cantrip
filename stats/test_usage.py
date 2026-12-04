@@ -34,6 +34,21 @@ class UsageTest(unittest.TestCase):
                                  "模糊痕迹理论": ["模糊痕迹理论", "fuzzy-trace theory"],
                                  "ICD 203": ["icd 203"]})
 
+    def test_english_entries_and_word_edges(self):
+        terms = usage.load_terms(
+            "## Narrow the search: Minimal Reproducible Example (MRE)\n- **Aliases**: repro case, minimal repro.\n"
+            "## 从遏制到预防：8D 问题解决法（Eight Disciplines）\n- **别名**：8D（简称）。\n"
+            "## Entry template\n")
+        self.assertEqual(terms, {"Minimal Reproducible Example": ["minimal reproducible example", "mre", "repro case",
+                                                                  "minimal repro"],
+                                 "8D 问题解决法": ["8d 问题解决法", "eight disciplines", "8d"]})
+        self.assertEqual(usage.find_words("Write an MRE for this", terms), ["Minimal Reproducible Example"])
+        self.assertEqual(usage.find_words("the premreq and commit a8d3", terms), [])  # inside other words
+        self.assertEqual(usage.find_words("用8D处理", terms), ["8D 问题解决法"])  # Chinese beside it is an edge
+        text = "## Find failure early: Premortem\n- **Call**: List what could go wrong.\n"
+        self.assertEqual(usage.unnamed_calls(text), [("Find failure early: Premortem", "List what could go wrong.")])
+        self.assertEqual(usage.unnamed_calls(text.replace("List what", "Run a premortem on what")), [])
+
     def test_origins_exclusions_and_increment(self):
         main = self.project / "s1.jsonl"
         main.write_text(

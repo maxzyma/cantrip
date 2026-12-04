@@ -5,8 +5,22 @@ import type { EngineInterface } from 'claude-code'
  * an edit applies on the next turn. An environment variable wins over the file; with no dictionary
  * set, the starter one the plugin ships is used.
  */
+export type Language = 'zh' | 'en'
+
+/**
+ * The first tag that is set decides: a BCP 47 tag (`zh-Hans`) or a POSIX locale (`zh_CN.UTF-8`) alike,
+ * by its primary language subtag. Chinese when that is `zh`; English for every other language and for none.
+ */
+export function languageOf(...tags: (string | undefined)[]): Language {
+  const tag = tags.find(t => t?.trim())?.trim().toLowerCase() ?? ''
+
+  return /^zh(?![a-z])/.test(tag) ? 'zh' : 'en'
+}
+
 export type Config = {
   dictionary: string
+  /** The language of the sentences cantrip fills into the prompt for the person to continue. */
+  language: Language
   ledger: string
   /** Starter names the person has already seen: those in it when the starter dictionary was copied. */
   seen: string[]
@@ -21,27 +35,31 @@ export function configDir(xdg: string | undefined, home: string | undefined): st
 }
 
 /** The file's text into a config; a missing, unreadable or malformed file gives empty values. */
-export function parseConfig(text: string | undefined, dir: string, env: Partial<Record<'dictionary' | 'ledger', string>>): Config {
-  let file: Partial<Record<'dictionary' | 'ledger' | 'starterSeen', unknown>> = {}
+export function parseConfig(text: string | undefined, dir: string, env: Partial<Record<'dictionary' | 'ledger' | 'language', string>>, locale: (string | undefined)[] = []): Config {
+  let file: Partial<Record<'dictionary' | 'ledger' | 'language' | 'starterSeen', unknown>> = {}
   try {
     file = text ? (JSON.parse(text) as typeof file) : {}
   } catch {
     file = {}
   }
-  const pick = (key: 'dictionary' | 'ledger') => env[key]?.trim() || (typeof file[key] === 'string' ? file[key].trim() : '')
+  const pick = (key: 'dictionary' | 'ledger' | 'language') => env[key]?.trim() || (typeof file[key] === 'string' ? file[key].trim() : '')
   const seen = Array.isArray(file.starterSeen) ? file.starterSeen.filter((n): n is string => typeof n === 'string') : []
 
-  return { dictionary: pick('dictionary'), ledger: pick('ledger') || `${dir}/ledger.jsonl`, seen }
+  return { dictionary: pick('dictionary'), ledger: pick('ledger') || `${dir}/ledger.jsonl`, language: languageOf(pick('language'), ...locale), seen }
 }
 
 export async function loadConfig($: EngineInterface): Promise<Config> {
   const dir = configDir(await $.env.get('XDG_CONFIG_HOME'), (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')))
   const text = await $.fs.read(`${dir}/config.json`).catch(() => undefined)
 
-  const config = parseConfig(text, dir, {
-    dictionary: await $.env.get('CANTRIP_DICTIONARY'),
-    ledger: await $.env.get('CANTRIP_LEDGER'),
-  })
+  // With no language set, the POSIX locale decides, in POSIX's own order of precedence.
+  const locale = [await $.env.get('LC_ALL'), await $.env.get('LC_MESSAGES'), await $.env.get('LANG')]
+  const config = parseConfig(
+    text,
+    dir,
+    { dictionary: await $.env.get('CANTRIP_DICTIONARY'), ledger: await $.env.get('CANTRIP_LEDGER'), language: await $.env.get('CANTRIP_LANGUAGE') },
+    locale,
+  )
 
   const starter = `${$.plugin.root}/dictionary/starter.md`
 

@@ -1,6 +1,6 @@
 ---
 name: magic-words
-description: Background and rules for AI magic words (方法名, method names used to call a method in a prompt), the person's magic-word dictionary, and the cantrip (锦囊) config that points to it. Use when looking up, explaining, adding or revising a magic word or a dictionary entry, or when asked to set the 锦囊 dictionary path or change the 锦囊 config, or how often the words are used.
+description: Background and rules for AI magic words (方法名, method names used to call a method in a prompt), the person's magic-word dictionary, and the cantrip (锦囊) config that points to it. Use when looking up, explaining, adding or revising a magic word or a dictionary entry, or when asked to set the cantrip (锦囊) dictionary path or change the cantrip (锦囊) config, or how often the words are used.
 ---
 
 # AI magic words
@@ -27,7 +27,7 @@ Every agent that carries cantrip reads one file: `$XDG_CONFIG_HOME/cantrip/confi
 { "dictionary": "/absolute/path/to/magic-words.md", "ledger": "/absolute/path/to/ledger.jsonl" }
 ```
 
-- `dictionary`: optional; absent, the starter dictionary that ships beside this skill, at `../../dictionary/starter.md` from this file's directory. A dictionary that is set is used alone; the two are never merged. `ledger`: optional; absent, `ledger.jsonl` beside the config. The environment variables `CANTRIP_DICTIONARY` and `CANTRIP_LEDGER` override the file.
+- `dictionary`: optional; absent, the starter dictionary that ships beside this skill, at `../../dictionary/starter.md` from this file's directory. A dictionary that is set is used alone; the two are never merged. `ledger`: optional; absent, `ledger.jsonl` beside the config. `language`: optional, `zh` or `en`; the language of the sentences cantrip fills into the prompt (`Set the cantrip dictionary path: `, `Change the cantrip config: `, or their Chinese forms). Absent, the system locale decides, English unless it is Chinese; write `"language": "zh"` when the person writes in Chinese and those sentences come in English. The environment variables `CANTRIP_DICTIONARY`, `CANTRIP_LEDGER` and `CANTRIP_LANGUAGE` override the file.
 - To set or change it: expand `~`, check the dictionary file exists and has `## ` sections, then write the file, keeping keys not being changed. Say what was written. The change applies from the next turn, no restart.
 - `starterSeen`: the starter names the person already had when they took their own dictionary. Starter entries outside both their dictionary and this list are newer ones: cantrip offers them as cues marked +, and adopting one adds its section to their dictionary as written. A word they deleted stays deleted, because it is in this list.
 
@@ -54,7 +54,7 @@ It reads the dictionary from the config and keeps its hits and read offsets in `
 
 ## An entry
 
-The heading reads `卡点：中文名（Original）`: the sticking point the method helps with, then its Chinese name, then the original term. The body carries:
+The heading reads `卡点：中文名（Original）`: the sticking point the method helps with, then its Chinese name, then the original term. An entry written in English reads `Sticking point: Name (Other term)`, with `: ` as the separator and the labels `Call`, `Core` and `Aliases` (`- **Aliases**: A, B`) in place of 一句调用, 方法内核 and 别名; one dictionary may hold both kinds, and an entry is written in the language the person will call it in, never translated for them. The body carries:
 
 - **中文名称、母语原词与语种**: the name, the term in the language it originated in, that language, and whether it is a theory, method or practice principle. Habitual alternative names go on a line `**别名**：甲、乙`.
 - **方法内核**: what action it helps complete.

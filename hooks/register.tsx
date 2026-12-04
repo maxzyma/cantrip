@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Cue, Phase, Setup } from '../types'
 import { candidatesOf, parseDictionary, sectionOf, toCues, withSection } from './dictionary'
 import { offerEval, registerEval } from './eval'
-import { loadConfig, type Config } from './config'
+import { loadConfig, type Config, type Language } from './config'
 import { cells, fit, lead, marker } from './layout'
 import { MAX_CUES, MIN_SCORE, PRODUCTION_VARIANT, RULES, matchPrompt } from './match'
 
@@ -12,22 +12,27 @@ const cues = atom({ plugin: 'cantrip', key: 'cues' } as const, [] as Cue[])
 const setup = atom({ plugin: 'cantrip', key: 'setup' } as const, null as Setup | null)
 // Where the row is in the turn cycle; the row stays up in every phase, as a status line does.
 const phase = atom({ plugin: 'cantrip', key: 'phase' } as const, 'waiting' as Phase)
-// 本次不提示: the setup notice stays away for the rest of this session.
+// "not now": the setup notice stays away for the rest of this session.
 const dismissed = atom({ plugin: 'cantrip', key: 'dismissed' } as const, false)
 
 // Filled into the prompt, never sent: the magic-words skill writes the config file from the reply.
-const SET_DICTIONARY = '设置锦囊词典路径：'
-const EDIT_CONFIG = '修改锦囊配置：'
+// The person writes on from these, so they follow the config's language; the row's own text is English.
+const FILLED: Record<Language, { setDictionary: string; editConfig: string }> = {
+  zh: { setDictionary: '设置锦囊词典路径：', editConfig: '修改锦囊配置：' },
+  en: { setDictionary: 'Set the cantrip dictionary path: ', editConfig: 'Change the cantrip config: ' },
+}
+const BRAND = 'Cantrip'
+const SETTINGS = 'settings'
 
 // A brand color apart from the theme's keys, so no other row shares it; mid luminance reads on light and dark.
 const BRAND_COLOR = '#E0569E'
 const GAP = 3
 
 const WHEN_EMPTY: Record<Phase, string> = {
-  waiting: '回合结束后在这里提示魔法词',
-  running: '本轮结束后匹配',
-  matching: '匹配中…',
-  done: '这轮没有合适的词',
+  waiting: 'cues appear here after each turn',
+  running: 'matching after this turn',
+  matching: 'matching…',
+  done: 'no cue fits this turn',
 }
 
 // $.fs has no append: read, then write the file whole. $.fs.write creates the directory.
@@ -139,14 +144,17 @@ export const register: Register = on => {
     const width = e.surface === 'terminal' ? e.props.bodyColumns : undefined
     const stack = (mine: NonNullable<typeof below>) => (below ? <Box flexDirection="column">{below}{mine}</Box> : mine)
     // Mouse only: no hotkeys, so a digit typed into the prompt is never taken as an adoption.
+    // The config is read when pressed, so a language just set applies without a restart.
+    const fillIn = async (which: keyof (typeof FILLED)[Language]) =>
+      $.prompt.fill({ text: FILLED[(await loadConfig($)).language][which], mode: 'replace' })
     const brand = (
       <Text>
-        <Text bold color={BRAND_COLOR}>✦</Text> <Text bold>锦囊</Text>
+        <Text bold color={BRAND_COLOR}>✦</Text> <Text bold>{BRAND}</Text>
       </Text>
     )
     const settings = (
-      <Button key="settings" plain dimColor onPress={() => void $.prompt.fill({ text: EDIT_CONFIG, mode: 'replace' })}>
-        设置
+      <Button key="settings" plain dimColor onPress={() => void fillIn('editConfig')}>
+        {SETTINGS}
       </Button>
     )
 
@@ -157,19 +165,19 @@ export const register: Register = on => {
         await update($, setup, () => null)
       }
       const fill = async () => {
-        await $.prompt.fill({ text: SET_DICTIONARY, mode: 'replace' })
+        await fillIn('setDictionary')
         await update($, setup, () => null)
       }
 
       return stack(
         <Box gap={2}>
           {brand}
-          <Text dimColor>词典文件读不到</Text>
+          <Text dimColor>dictionary not readable</Text>
           <Button key="set" plain onPress={() => void fill()}>
-            设置词典
+            set dictionary
           </Button>
           <Button key="later" plain dimColor onPress={() => void quiet()}>
-            本次不提示
+            not now
           </Button>
         </Box>
       )
@@ -193,9 +201,9 @@ export const register: Register = on => {
     }
 
     // The sticking point leads to the name: recall needs the situation tied to the word. On a narrow
-    // terminal it gives way, then the lowest cues do, so the row never wraps: brand, spacer and 设置 take the rest.
+    // terminal it gives way, then the lowest cues do, so the row never wraps: brand, spacer and settings take the rest.
     const busy = shown.length > 0 && now === 'matching'
-    const fixed = cells('✦ 锦囊') + cells('设置') + GAP + (busy ? cells(WHEN_EMPTY.matching) + GAP : 0)
+    const fixed = cells(`✦ ${BRAND}`) + cells(SETTINGS) + GAP + (busy ? cells(WHEN_EMPTY.matching) + GAP : 0)
     const room = width === undefined ? undefined : width - fixed
 
     return stack(
@@ -217,7 +225,7 @@ export const register: Register = on => {
           </Button>
         ))}
         {busy && <Text dimColor>{WHEN_EMPTY.matching}</Text>}
-        {/* 设置 at the right edge, as ponytail's controls: its place never moves with the cues. */}
+        {/* settings at the right edge, as ponytail's controls: its place never moves with the cues. */}
         <Box flexGrow={1} />
         {settings}
       </Box>

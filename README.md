@@ -37,9 +37,10 @@ Every agent reads one config file, `~/.config/cantrip/config.json` (`$XDG_CONFIG
 | --- | --- |
 | `dictionary` | Absolute path of a Markdown file with one `## ` section per method name. Unset: the starter dictionary that ships with cantrip. |
 | `ledger` | Absolute path of the JSONL ledger. Unset: `ledger.jsonl` beside the config. |
+| `language` | `zh` or `en` (any BCP 47 tag; only its language part is read). It decides the language of the sentences cantrip fills into the prompt for you to finish. Unset: the system locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), and English when that is not Chinese. |
 | `starterSeen` | Starter names you already had when you took your own dictionary. Written by the skill; see below. |
 
-`CANTRIP_DICTIONARY` and `CANTRIP_LEDGER` override the file. When the dictionary cannot be read, the row above the prompt says so and offers 设置词典, which fills `设置锦囊词典路径：` into the prompt; add the path and send it, and the skill writes the file. Writing the file by hand works the same.
+`CANTRIP_DICTIONARY`, `CANTRIP_LEDGER` and `CANTRIP_LANGUAGE` override the file. When the dictionary cannot be read, the row above the prompt says so and offers `set dictionary`, which fills `Set the cantrip dictionary path: ` (`设置锦囊词典路径：` in Chinese) into the prompt; add the path and send it, and the skill writes the file. Writing the file by hand works the same.
 
 The starter dictionary, `dictionary/starter.md`, holds 22 method names, each with its original term and a source that was opened and read, in Chinese. It works with no config at all, and updates with the plugin. A dictionary you set is used alone; the two are never merged.
 
@@ -53,17 +54,32 @@ A dictionary section looks like this. The heading may put the sticking point bef
 - **一句调用**：用第一性原理审视这个方案。
 ```
 
+An entry may be written in English instead, and one dictionary may mix the two: each entry is read on its own. The separator is then `: `, the other term goes in ordinary parentheses, and the labels are `Call`, `Core` and `Aliases`.
+
+```markdown
+## Narrow the search: Minimal Reproducible Example (MRE)
+
+- **Call**: Build a minimal reproducible example for this bug.
+```
+
+## Language
+
+- A cue shows its entry as you wrote it. Nothing is translated, so a mixed dictionary gives a mixed row.
+- The row's own text (the name Cantrip, `settings`, the status phrases) is English everywhere.
+- `language` decides only the sentences filled into the prompt when you press `settings` or `set dictionary`, since you write on from them. On a Mac the terminal's locale is often `en_US.UTF-8` whatever language you use; set `"language": "zh"` to have them in Chinese.
+- The starter dictionary is in Chinese; an English one is not built yet.
+
 ## What it does
 
 A row above the prompt stays up for the whole session. After an answer it may read:
 
 ```
-✦ 锦囊   ◇ 提前找失败 → 事前验尸   ◇ 检验依赖条件 → 反事实推理   ◇ 缩小排查范围 → 最小可复现实例?   设置
+✦ Cantrip   ◇ 提前找失败 → 事前验尸   ◇ 检验依赖条件 → 反事实推理   ◇ 缩小排查范围 → 最小可复现实例?   settings
 ```
 
-- ✦ 锦囊 leads the row: the star in cantrip's own color, the name in bold. Everything after it is dim except the method names and the colored marks.
-- Each cue starts with how much the next turn needs it: ◆ (score 90 or more: likely wrong without it), ◇ (80–89: clearly better with it). Then the sticking point and the name. When the terminal is too narrow for the row, sticking points are dropped first, starting from the lowest-ranked cue, then the lowest-ranked cues themselves; one cue always stays, so the row never wraps. Click a cue to adopt it: the name alone is copied, and its call sentence is filled into the prompt, never sent. The row stays; the adopted cue turns ✓. A cue underlines under the pointer. There are no hotkeys, so typing into the prompt never adopts anything. 设置, at the right edge, fills `修改锦囊配置：` for you to say what to change.
-- With no cues the row says where it is: 回合结束后在这里提示魔法词 before the first answer, 本轮结束后匹配 while a turn runs, 匹配中… while matching, 这轮没有合适的词 when nothing scored high enough.
+- ✦ Cantrip leads the row: the star in cantrip's own color, the name in bold. Everything after it is dim except the method names and the colored marks.
+- Each cue starts with how much the next turn needs it: ◆ (score 90 or more: likely wrong without it), ◇ (80–89: clearly better with it). Then the sticking point and the name. When the terminal is too narrow for the row, sticking points are dropped first, starting from the lowest-ranked cue, then the lowest-ranked cues themselves; one cue always stays, so the row never wraps. Click a cue to adopt it: the name alone is copied, and its call sentence is filled into the prompt, never sent. The row stays; the adopted cue turns ✓. A cue underlines under the pointer. There are no hotkeys, so typing into the prompt never adopts anything. `settings`, at the right edge, fills `Change the cantrip config: ` (`修改锦囊配置：` in Chinese) for you to say what to change.
+- With no cues the row says where it is: `cues appear here after each turn` before the first answer, `matching after this turn` while a turn runs, `matching…` while matching, `no cue fits this turn` when nothing scored high enough.
 - When you send a prompt, the last cues stay, dimmed and still clickable, until the new turn's are matched.
 - Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 80 or more are shown; a cue that only roughly fits is left out.
 - The score is the model's own estimate, not a measured probability. It sorts and filters the cues, and picks ◆ or ◇; the ledger keeps the number.
@@ -83,6 +99,7 @@ Hits and read offsets live in `usage/` beside config.json; sessions are only rea
 
 ## Not built yet
 
+- An English starter dictionary.
 - Writing a full, source-checked dictionary entry when an unlisted name outside the starter dictionary is adopted.
 
 ## Development

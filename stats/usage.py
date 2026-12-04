@@ -34,7 +34,10 @@ FOLLOW_WINDOW = dt.timedelta(hours=1)
 UNFOLLOWED_MIN_CUES = 5
 STARTER = Path(__file__).resolve().parent.parent / "dictionary" / "starter.md"
 SECTION = re.compile(r"^## (.+)\n((?:(?!^## ).*\n?)*)", re.M)
-ALIASES = re.compile(r"^- \*\*别名\*\*：(.+)$", re.M)
+# The entry layout is read as hooks/dictionary.ts reads it, Chinese and English forms alike; change them together.
+ALIASES = re.compile(r"^- \*\*(?:别名|Aliases)\*\*[：:]\s*(.+)$", re.M)
+CALL = re.compile(r"\*\*(?:一句调用|Call)\*\*[：:]\s*(.+)")
+TEMPLATE = re.compile(r"模板|template", re.I)
 
 
 class FormatError(Exception):
@@ -45,15 +48,15 @@ def load_terms(text):
     """Map each dictionary entry name to its lower-cased match strings."""
     terms = {}
     for heading, body in SECTION.findall(text):
-        if "模板" in heading:
+        if TEMPLATE.search(heading):
             continue
-        name = re.split(r"[：，]", heading)[-1].strip()
-        match = re.match(r"(.+?)（(.+?)）$", name)
-        chinese, english = match.groups() if match else (name, None)
-        chinese = re.sub(r"《.*?》", "", chinese).strip()
+        name = re.split(r"[：，]|:\s", heading)[-1].strip()
+        match = re.match(r"(.+?)(?:（(.+?)）|\s\((.+?)\))$", name)
+        name, other = (match.group(1), match.group(2) or match.group(3)) if match else (name, None)
+        name = re.sub(r"《.*?》", "", name).strip()
         listed = ALIASES.search(body)
-        aliases = re.sub(r"（.*?）|。", "", listed.group(1)).split("、") if listed else []
-        terms[chinese] = [t.strip().lower() for t in (chinese, english, *aliases) if t and t.strip()]
+        aliases = re.split(r"[、,]", re.sub(r"（.*?）|\(.*?\)|[。.]", "", listed.group(1))) if listed else []
+        terms[name] = [t.strip().lower() for t in (name, other, *aliases) if t and t.strip()]
     if not terms:
         raise FormatError("no entries parsed from the dictionary")
     return terms
@@ -65,7 +68,14 @@ def find_words(prompt, terms):
     low = prompt.lower()
     if any(marker in low for marker in META_TALK):
         return []
-    return [word for word, needles in terms.items() if any(n in low for n in needles)]
+    return [word for word, needles in terms.items() if any(named(n, low) for n in needles)]
+
+
+def named(needle, low):
+    """Whether the prompt names the term: a Latin term must stand as a word (`8d` is not in `a8d3`)."""
+    latin = lambda char: char.isascii() and char.isalnum()
+    pattern = ("(?<![a-z0-9])" if latin(needle[0]) else "") + re.escape(needle) + ("(?![a-z0-9])" if latin(needle[-1]) else "")
+    return re.search(pattern, low) is not None
 
 
 def new_lines(path, state):
@@ -259,8 +269,8 @@ def unnamed_calls(text):
     Adopting a cue fills the call in, so such a call teaches another phrase and is never counted."""
     missing = []
     for match in SECTION.finditer(text):
-        call = re.search(r"\*\*一句调用\*\*：(.+)", match.group(2))
-        if call and "模板" not in match.group(1) and not find_words(call.group(1), load_terms(match.group(0))):
+        call = CALL.search(match.group(2))
+        if call and not TEMPLATE.search(match.group(1)) and not find_words(call.group(1), load_terms(match.group(0))):
             missing.append((match.group(1), call.group(1)))
     return missing
 
@@ -287,7 +297,7 @@ def main(argv=None, env=None):
         if args.command == "check":
             missing = unnamed_calls(text)
             for heading, call in missing:
-                print(f"{heading}：{call}")
+                print(f"{heading} | {call}")
             return 1 if missing else 0
         terms = load_terms(text)
         # report scans first: a table read before any scan would show every word at zero.
@@ -309,18 +319,19 @@ def main(argv=None, env=None):
             all_hits = read_hits(data)
             table, stale = summarize(all_hits, terms, now)
             cues = followed(ledger_path(args.home, env), all_hits)
-            print("| 词 | 用户调用次数 | 用户会话数 | 提示次数 | 提示后下一条用了 | 锦囊采纳会话 | AI 委派会话 | 自动任务会话 "
-                  "| 最近用户调用 |\n|---|---|---|---|---|---|---|---|---|")
+            print("| word | user calls | user sessions | cued | followed in the next prompt | sessions adopted from a cue "
+                  "| sessions delegated to an agent | automated sessions | last user call |\n"
+                  "|---|---|---|---|---|---|---|---|---|")
             for word, row in sorted(table.items(), key=lambda item: -len(item[1]["calls"])):
                 shown, used = cues.get(word, (0, 0))
                 print(f"| {word} | {len(row['calls'])} | {len(row['user'])} | {shown} | {used} | {len(row['cue'])} "
                       f"| {len(row['ai'])} "
                       f"| {len(row['auto'])} "
-                      f"| {row['last'] or '无'} |")
-            print(f"\n{STALE_DAYS} 天内无用户调用：{'、'.join(stale) or '无'}")
+                      f"| {row['last'] or 'never'} |")
+            print(f"\nNo user call in {STALE_DAYS} days: {', '.join(stale) or 'none'}")
             unfollowed = [word for word in table if cues.get(word, (0, 0))[0] >= UNFOLLOWED_MIN_CUES
                           and not cues[word][1]]
-            print(f"提示 {UNFOLLOWED_MIN_CUES} 次以上、从没被用：{'、'.join(unfollowed) or '无'}")
+            print(f"Cued {UNFOLLOWED_MIN_CUES} times or more and never followed: {', '.join(unfollowed) or 'none'}")
     except (FormatError, OSError, ValueError) as error:
         print(f"magic-words-usage failed: {error}", file=sys.stderr)
         return 2

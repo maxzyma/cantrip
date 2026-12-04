@@ -1,33 +1,37 @@
 import type { Cue, Entry } from '../types'
 
 const SECTION = /^## (.+)\n([\s\S]*?)(?=^## |(?![\s\S]))/gm
-// Entries name their call sentence one of these two ways.
-const CALL = /\*\*(?:一句调用|辅助调用示例)\*\*：(.+)/
-const CORE = /\*\*方法内核\*\*：(.+)/
+// Each entry is read on its own, so one dictionary may mix entries written in Chinese and in English:
+// every label and separator has both forms. stats/usage.py reads the same layout; change them together.
+const CALL = /\*\*(?:一句调用|辅助调用示例|Call|Call example)\*\*[：:]\s*(.+)/
+const CORE = /\*\*(?:方法内核|Core)\*\*[：:]\s*(.+)/
+// Between the sticking point and the name: `：`, or `: ` (a colon inside a name has no space after it).
+const AFTER_TRIGGER = /：|:\s/
+const TEMPLATE = /模板|template/i
 
-/** `卡点：中文名（Original）` → `中文名`; a heading with no `：` is the name itself. */
+/** `卡点：中文名（Original）` or `Sticking point: Name (Other)` → the name; a heading with no separator is the name itself. */
 function nameOf(heading: string): string {
-  const last = (heading.split(/[：，]/).at(-1) ?? heading).trim()
+  const last = (heading.split(/[：，]|:\s/).at(-1) ?? heading).trim()
 
-  return last.replace(/（.+?）$/, '').replace(/《.*?》/g, '').trim()
+  return last.replace(/（.+?）$|\s\(.+?\)$/, '').replace(/《.*?》/g, '').trim()
 }
 
 /** `卡点：中文名（Original）` → `卡点`. */
 function triggerOf(heading: string): string | undefined {
-  const at = heading.indexOf('：')
+  const at = heading.search(AFTER_TRIGGER)
 
   return at > 0 ? heading.slice(0, at).trim() : undefined
 }
 
 function line(pattern: RegExp, body: string): string | undefined {
-  return pattern.exec(body)?.[1]?.trim().replace(/。$/, '') || undefined
+  return pattern.exec(body)?.[1]?.trim().replace(/[。.]$/, '') || undefined
 }
 
 export function parseDictionary(markdown: string): Entry[] {
   const entries: Entry[] = []
   for (const [, heading = '', body = ''] of markdown.matchAll(SECTION)) {
     // The template section describes how to add an entry; it is not one.
-    if (heading.includes('模板')) continue
+    if (TEMPLATE.test(heading)) continue
     const name = nameOf(heading)
     entries.push({
       heading: heading.trim(),
@@ -110,7 +114,7 @@ export function sectionOf(markdown: string, name: string): string | undefined {
 
 /** The dictionary with `section` added: before the template section when there is one, else at the end. */
 export function withSection(markdown: string, section: string): string {
-  const template = [...markdown.matchAll(SECTION)].find(([, heading = '']) => heading.includes('模板'))
+  const template = [...markdown.matchAll(SECTION)].find(([, heading = '']) => TEMPLATE.test(heading))
   if (template?.index === undefined) return `${markdown.trimEnd()}\n\n${section}\n`
 
   return `${markdown.slice(0, template.index)}${section}\n\n${markdown.slice(template.index)}`

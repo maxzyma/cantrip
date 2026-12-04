@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { configDir, parseConfig } from './config'
+import { configDir, languageOf, parseConfig } from './config'
 
 test('the config dir follows XDG, else ~/.config', () => {
   expect(configDir('/x', '/h')).toBe('/x/cantrip')
@@ -9,10 +9,26 @@ test('the config dir follows XDG, else ~/.config', () => {
 
 test('file values, env overrides, ledger default, bad files', () => {
   const dir = '/h/.config/cantrip'
-  expect(parseConfig('{"dictionary":" /d.md "}', dir, {})).toEqual({ dictionary: '/d.md', ledger: `${dir}/ledger.jsonl`, seen: [] })
-  expect(parseConfig('{"dictionary":"/d.md","ledger":"/l"}', dir, { dictionary: '/env.md' })).toEqual({ dictionary: '/env.md', ledger: '/l', seen: [] })
+  expect(parseConfig('{"dictionary":" /d.md "}', dir, {})).toEqual({ dictionary: '/d.md', ledger: `${dir}/ledger.jsonl`, language: 'en', seen: [] })
+  expect(parseConfig('{"dictionary":"/d.md","ledger":"/l"}', dir, { dictionary: '/env.md' })).toEqual({ dictionary: '/env.md', ledger: '/l', language: 'en', seen: [] })
   expect(parseConfig(undefined, dir, {}).dictionary).toBe('')
   expect(parseConfig('not json', dir, {}).dictionary).toBe('')
   expect(parseConfig('{"dictionary":3}', dir, {}).dictionary).toBe('')
   expect(parseConfig('{"starterSeen":["甲",3]}', dir, {}).seen).toEqual(['甲'])
+})
+
+test('language: the setting, then the POSIX locale, then English', () => {
+  expect(languageOf('zh-Hans')).toBe('zh')
+  expect(languageOf('ZH_CN.UTF-8')).toBe('zh')
+  expect(languageOf(undefined, ' ', 'zh')).toBe('zh')
+  expect(languageOf('en', 'zh_CN.UTF-8')).toBe('en')
+  expect(languageOf('fr-FR')).toBe('en')
+  expect(languageOf('zha')).toBe('en') // Zhuang, another language
+  expect(languageOf('C')).toBe('en')
+  expect(languageOf()).toBe('en')
+  const dir = '/d'
+  expect(parseConfig('{"language":"zh"}', dir, {}, ['en_US.UTF-8']).language).toBe('zh')
+  expect(parseConfig('{"language":"zh"}', dir, { language: 'en' }).language).toBe('en')
+  expect(parseConfig('{}', dir, {}, [undefined, undefined, 'zh_CN.UTF-8']).language).toBe('zh')
+  expect(parseConfig('{"language":7}', dir, {}, ['en_US.UTF-8']).language).toBe('en')
 })

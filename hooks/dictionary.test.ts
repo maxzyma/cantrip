@@ -44,6 +44,39 @@ test('each section is an entry with its name and call; the template is not', asy
   ])
 })
 
+test('an entry written in English is read the same way, beside Chinese ones', async () => {
+  const mixed = `## 重新推导：第一性原理（First Principles）
+
+- **一句调用**: 用第一性原理审视这个方案。
+
+## Narrow the search: Minimal Reproducible Example (MRE)
+
+- **Core**: Cut the failing case down until nothing more can be removed.
+- **Call**: Build a minimal reproducible example for this bug.
+
+## Judging quality: ICD 203
+
+- **Call example**：Review this analysis against ICD 203.
+
+## Entry template
+
+- **Call**: name plus task.
+`
+  expect(parseDictionary(mixed)).toEqual([
+    { heading: '重新推导：第一性原理（First Principles）', name: '第一性原理', trigger: '重新推导', core: undefined, call: '用第一性原理审视这个方案' },
+    {
+      heading: 'Narrow the search: Minimal Reproducible Example (MRE)',
+      name: 'Minimal Reproducible Example',
+      trigger: 'Narrow the search',
+      core: 'Cut the failing case down until nothing more can be removed',
+      call: 'Build a minimal reproducible example for this bug',
+    },
+    { heading: 'Judging quality: ICD 203', name: 'ICD 203', trigger: 'Judging quality', core: undefined, call: 'Review this analysis against ICD 203' },
+  ])
+  expect(sectionOf(mixed, 'Minimal Reproducible Example')).toContain('**Call**')
+  expect(withSection(mixed, '## New: X')).toContain('## New: X\n\n## Entry template')
+})
+
 test('cues are dictionary names at or over the threshold, best first; the model cannot mark one listed', async () => {
   const entries = parseDictionary(MARKDOWN)
   const reply =
