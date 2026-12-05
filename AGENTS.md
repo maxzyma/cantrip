@@ -23,6 +23,10 @@ Every cell of the row is taken from the cues: it never wraps, so added text push
 
 `hooks/dictionary.ts` and `stats/usage.py` both read it, each entry on its own, in its Chinese and English forms. A label or separator added to one goes into the other, with a test on each side.
 
+## Two hosts, one folder
+
+Codex loads `hooks/hooks.json` from a plugin by default and rejects the `modules` key Claude Code reads there. `.codex-plugin/plugin.json` therefore declares an empty `hooks` of its own; keep it.
+
 ## Releasing
 
 Every change in behavior bumps the version in both `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`: a plugin update pulls new code only when the version changes. Run the checks in the README's Development section first.
