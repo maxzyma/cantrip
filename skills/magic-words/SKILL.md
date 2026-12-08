@@ -68,7 +68,13 @@ When asked to review the cues, take about ten `judged` rows from the last week t
 { "at": "<now, ISO>", "event": "labelled", "session": "<the row's session>", "judgedAt": "<the row's at>", "verdict": "right | unwanted | wrong-word | missed", "word": "<the word meant, when there is one>" }
 ```
 
-`unwanted`: a cue was shown and none was needed. `wrong-word`: another word fitted. `missed`: the row was quiet and a word fitted. After the last row, give the count of each verdict and the `failed` rows by reason. The labels are the only view of missed cues, and what they suggest for the judging rules or an entry's sticking point is the person's to decide: say it, change nothing.
+`unwanted`: a cue was shown and none was needed. `wrong-word`: another word fitted. `missed`: the row was quiet and a word fitted. After the last row, give the count of each verdict and the `failed` rows by reason, then what the counts say:
+
+- Fewer than ten rows labelled, or fewer than three quiet turns among them: say the evidence is too thin, and conclude nothing.
+- Two kinds of error are counted: cues not wanted (`unwanted` plus `wrong-word`) and cues missed (`missed`). More of the first says the judging is loose; more of the second says it is strict.
+- When an earlier review exists (labels from an earlier day), compare with the latest one, ten rows against ten: neither kind higher is no worse; one kind higher is worse in that kind; one higher and one lower cannot be ranked from the counts, so say that. With so few rows a difference of one is not a finding; say so.
+
+The labels are the only view of missed cues, and what they suggest for the judging rules or an entry's sticking point is the person's to decide: say it, change nothing.
 
 ## An entry
 
