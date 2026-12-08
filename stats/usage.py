@@ -170,20 +170,28 @@ def ledger_path(home, env):
     return Path(setting(home, env, "ledger") or config_dir(home, env) / "ledger.jsonl")
 
 
-def ledger_rows(path, event):
-    """(session, time, row) for each ledger line of that event; none without a ledger."""
-    try:
-        text = path.read_text()
-    except FileNotFoundError:
-        return []
+def ledger_files(path):
+    """The ledger as configured, then one file per session beside it (hooks/config.ts ledgerFile)."""
+    name = str(path)
+    sessions = Path(name[:-len(".jsonl")] if name.endswith(".jsonl") else name + ".d")
+    return [path, *sorted(sessions.glob("*.jsonl"))]
+
+
+def ledger_rows(path, *events):
+    """(session, time, row) for each ledger line of those events; none without a ledger."""
     found = []
-    for line in text.splitlines():
+    for file in ledger_files(path):
         try:
-            row = json.loads(line)
-            if row.get("event") == event:
-                found.append((row["session"], parse_time(row["at"]), row))
-        except (ValueError, KeyError, TypeError, AttributeError):
-            continue  # a line torn by a crash is no event
+            text = file.read_text()
+        except (FileNotFoundError, IsADirectoryError):
+            continue
+        for line in text.splitlines():
+            try:
+                row = json.loads(line)
+                if row.get("event") in events:
+                    found.append((row["session"], parse_time(row["at"]), row))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue  # a line torn by a crash is no event
     return found
 
 
@@ -196,7 +204,8 @@ def followed(path, hits, name_of=lambda word: word):
     """Per word [times cued, times the person's next prompt named it].
 
     Next prompt: a user hit in the same session before the next cue there, within FOLLOW_WINDOW."""
-    cued = sorted(ledger_rows(path, "cued"), key=lambda item: item[:2])
+    # `judged` rows (every turn, some with no word shown) replaced `cued` ones; both count.
+    cued = sorted(ledger_rows(path, "cued", "judged"), key=lambda item: item[:2])
     said = {}
     for hit in hits:
         if hit["origin"] in ("user", "cue"):

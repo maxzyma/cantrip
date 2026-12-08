@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { configDir, languageChoice, languageOf, parseConfig, withLanguage } from './config'
+import { configDir, ledgerFile, languageChoice, languageOf, parseConfig, withLanguage } from './config'
 
 test('the config dir follows XDG, else ~/.config', () => {
   expect(configDir('/x', '/h')).toBe('/x/cantrip')
@@ -9,8 +9,8 @@ test('the config dir follows XDG, else ~/.config', () => {
 
 test('file values, env overrides, ledger default, bad files', () => {
   const dir = '/h/.config/cantrip'
-  expect(parseConfig('{"dictionary":" /d.md "}', dir, {})).toEqual({ dictionary: '/d.md', ledger: `${dir}/ledger.jsonl`, language: 'en', seen: [] })
-  expect(parseConfig('{"dictionary":"/d.md","ledger":"/l"}', dir, { dictionary: '/env.md' })).toEqual({ dictionary: '/env.md', ledger: '/l', language: 'en', seen: [] })
+  expect(parseConfig('{"dictionary":" /d.md "}', dir, {})).toEqual({ dictionary: '/d.md', ledger: `${dir}/ledger.jsonl`, language: 'en', seen: [], familiar: `${dir}/familiar.json` })
+  expect(parseConfig('{"dictionary":"/d.md","ledger":"/l"}', dir, { dictionary: '/env.md' })).toEqual({ dictionary: '/env.md', ledger: '/l', language: 'en', seen: [], familiar: `${dir}/familiar.json` })
   expect(parseConfig(undefined, dir, {}).dictionary).toBe('')
   expect(parseConfig('not json', dir, {}).dictionary).toBe('')
   expect(parseConfig('{"dictionary":3}', dir, {}).dictionary).toBe('')
@@ -42,4 +42,9 @@ test('setting the language keeps every other key; a broken file is left alone', 
   expect(JSON.parse(withLanguage(undefined, 'zh') ?? '')).toEqual({ language: 'zh' })
   expect(withLanguage('not json', 'zh')).toBe(undefined)
   expect(withLanguage('[1]', 'zh')).toBe(undefined)
+})
+
+test('each session writes its own ledger file beside the configured one', () => {
+  expect(ledgerFile('/c/ledger.jsonl', 's1')).toBe('/c/ledger/s1.jsonl')
+  expect(ledgerFile('/c/log', 's1')).toBe('/c/log.d/s1.jsonl')
 })

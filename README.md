@@ -1,8 +1,8 @@
 # Cantrip · 锦囊
 
-A Claude Code mod, with a skill that Codex carries too, that helps you build a working vocabulary of method names. When a turn ends, it shows above the prompt up to three names from your dictionary that fit the next turn. Adopting one copies the name and fills its call sentence into the prompt box. Nothing is sent for you, and nothing enters the conversation unless you send it.
+A Claude Code mod, with a skill that Codex carries too, that helps you build a working vocabulary of method names. When a turn ends, it shows above the prompt up to three names from your dictionary: methods that fit the matter at hand and that you have not brought up. Adopting one copies the name and fills its call sentence into the prompt box. Nothing is sent for you, and nothing enters the conversation unless you send it.
 
-The aim is the right method named at the right moment. Cues and adoptions are written to a local ledger, so how often a cue was followed can be measured; a name coming to you unprompted after a few cues is the longer-term gain.
+The aim is the right method named at the right moment. Every turn's judgment, each adoption and each dictionary word you send are written to a ledger, so the cues can be checked afterwards; a name coming to you unprompted after a few cues is the longer-term gain.
 
 ## Names
 
@@ -11,7 +11,7 @@ The aim is the right method named at the right moment. Cues and adoptions are wr
 
 ## Setup
 
-The row above the prompt is a [mod](https://code.claude.com/docs/en/plugins/mods/overview.md): it needs Claude Code 2.1.287 or later in the terminal, or 2.1.286 or later in the Desktop app's Code tab, and an organization's managed settings can turn mods off. Without them the skill still works.
+The row above the prompt is a [mod](https://code.claude.com/docs/en/plugins/mods/overview.md): it needs Claude Code 2.1.287 or later in the terminal, or 2.1.286 or later in the Desktop app's Code tab, and an organization's managed settings can turn mods off. The cues are judged by a call the changelog first shows in 2.1.301; on a build without it the row says `cues need a newer Claude Code`. Without them the skill still works.
 
 Install it globally (user scope, every project) in each agent you use.
 
@@ -36,7 +36,7 @@ Every agent reads one config file, `~/.config/cantrip/config.json` (`$XDG_CONFIG
 | Key | What it is |
 | --- | --- |
 | `dictionary` | Absolute path of a Markdown file with one `## ` section per method name. Unset: the starter dictionary that ships with cantrip, in your `language`. |
-| `ledger` | Absolute path of the JSONL ledger. Unset: `ledger.jsonl` beside the config. |
+| `ledger` | Absolute path of the JSONL ledger. Unset: `ledger.jsonl` beside the config. Each session writes its own file, `<ledger without .jsonl>/<session id>.jsonl`. The rows hold a line about the task at hand, so keep the ledger out of public repositories. |
 | `language` | `zh` or `en` (any BCP 47 tag; only its language part is read). It decides the language of the row above the prompt, of the sentence cantrip fills into the prompt for you to finish, and which starter dictionary is used. Unset: the system locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), and English when that is not Chinese. |
 | `starterSeen` | Starter names you already had when you took your own dictionary. Written by the skill; see below. |
 
@@ -77,18 +77,19 @@ A row above the prompt stays up for the whole session. After an answer it may re
 ```
 
 - ✦ Cantrip leads the row: the star in cantrip's own color, the name in bold. Everything after it is dim except the method names and the colored marks.
-- Each cue starts with how much the next turn needs it: ◆ (score 90 or more: likely wrong without it), ◇ (80–89: clearly better with it). Then the sticking point and the name. When the terminal is too narrow for the row, sticking points are dropped first, starting from the lowest-ranked cue, then the lowest-ranked cues themselves; one cue always stays, so the row never wraps. Click a cue to adopt it: the name alone is copied, and its call sentence is filled into the prompt, never sent. The row stays; the adopted cue turns ✓. A cue underlines under the pointer. There are no hotkeys, so typing into the prompt never adopts anything. `settings`, at the right edge, opens the row's settings in place of the cues: `language` with `auto`, `zh` and `en` (the one in use in brackets; a press writes it to config.json), the dictionary's file name with `change`, which fills `Set the cantrip dictionary path: ` (`设置锦囊词典路径：` in Chinese) for you to add the path and send, and `close`. A draft already in the prompt is kept: `change` asks you to send or clear it first.
-- With no cues the row says where it is: `cues appear here after each turn` before the first answer, `matching after this turn` while a turn runs, `matching…` while matching, `no cue fits this turn` when nothing scored high enough.
+- Each cue starts with how much the next step needs it: ◆ (needed: likely wrong without it), ◇ (useful: clearly better with it). Then comes the name. A word you have not yet typed on your own carries, before the name, one line on what it would give for the matter at hand; a word you have typed without a cue shows its name alone. When the terminal is too narrow for the row, those lines are dropped first, starting from the lowest-ranked cue, then the lowest-ranked cues themselves; one cue always stays, so the row never wraps. Click a cue to adopt it: the name alone is copied, and its call sentence is filled into the prompt, never sent. The row stays; the adopted cue turns ✓. A cue underlines under the pointer. There are no hotkeys, so typing into the prompt never adopts anything. `settings`, at the right edge, opens the row's settings in place of the cues: `language` with `auto`, `zh` and `en` (the one in use in brackets; a press writes it to config.json), the dictionary's file name with `change`, which fills `Set the cantrip dictionary path: ` (`设置锦囊词典路径：` in Chinese) for you to add the path and send, and `close`. A draft already in the prompt is kept: `change` asks you to send or clear it first.
+- With no cues the row says where it is: `cues appear here after each turn` before the first answer, `matching after this turn` while a turn runs, `matching…` while matching, `no cue fits this turn` when nothing fits.
 - When you send a prompt, the last cues stay, dimmed and still clickable, until the new turn's are matched.
-- Matching runs after the turn has ended, on a small model, with your last message and the assistant's final answer. Up to three names scoring 80 or more are shown; a cue that only roughly fits is left out.
-- The score is the model's own estimate, not a measured probability. It sorts and filters the cues, and picks ◆ or ◇; the ledger keeps the number.
-- A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model. One name outside the dictionary may take the last place beside listed ones, when it scores high enough, marked ?: not in your dictionary, its source not checked. A newer starter entry takes that place first, marked +; adopting it adds it to your dictionary.
+- Matching runs after the turn has ended, as one question put to the session's own model after the whole conversation, so it reads from the conversation's prompt cache. The model names up to three methods, each with a band and one line on what it gives here. A method is named only when the conversation holds a concrete object for it, the next step is where it applies, and something would be missed without it.
+- The program decides what is drawn. A word in the prompt you just sent is held back, since you already have it in mind. A word shown earlier in the session and not taken is not shown again. A pick with no line on the matter at hand is dropped.
+- The line before a name is written by the model. It is cut to 32 cells, drawn dim, and never filled into the prompt.
+- A name is shown as listed only when the dictionary has it. That is checked by the program, not taken from the model. One name outside the dictionary may take the last place beside listed ones, marked ?: not in your dictionary, its source not checked. A newer starter entry takes that place first, marked +; adopting it adds it to your dictionary.
 
 The plugin also carries one skill, `magic-words` (`cantrip:magic-words` in Claude Code): what magic words are, how a dictionary entry is laid out, the rules for an entry's original term and source, and the config file. Claude and Codex load it when you look up, explain, add or revise a word, or set the config. Codex has no row above the prompt; it gets the skill and the same config.
 
 ## Usage stats
 
-`stats/usage.py` counts how often each dictionary word appears in what you typed, in Claude Code (`~/.claude/projects`) and Codex (`~/.codex/history.jsonl`). A prompt you sent right after adopting a cue for that word is counted apart, so the measure stays spontaneous use. The report also reads cantrip's ledger: per word, how often it was cued and how often your next prompt in that session named it (before the next cue, within an hour), then the words cued five times or more and never followed. Ask either agent how your words are used and the skill runs it, or run it yourself:
+`stats/usage.py` counts how often each dictionary word appears in what you typed, in Claude Code (`~/.claude/projects`) and Codex (`~/.codex/history.jsonl`). A prompt you sent right after adopting a cue for that word is counted apart, so the measure stays spontaneous use. The report also reads cantrip's ledger: per word, how often it was cued and how often your next prompt in that session named it (before the next cue, within an hour), then the words cued five times or more and never followed. A next prompt naming a cued word also counts words you were about to say anyway, so read that column beside the adoptions. Ask either agent how your words are used and the skill runs it, or run it yourself:
 
 ```
 python3 stats/usage.py report
@@ -107,14 +108,6 @@ claude plugin validate .
 claude plugin test .
 python3 stats/test_usage.py
 ```
-
-`eval/cases.json` holds fixed turns and the names from the starter dictionary judged to fit the next one (an empty list: nothing should be cued). The eval always scores against the starter dictionary, whatever dictionary is configured, so its results can be reproduced from this repository. To score the matcher on them, five runs each:
-
-```
-CANTRIP_EVAL=1 claude -p --plugin-dir . "/cantrip-eval $PWD/eval/cases.json 5 $PWD/eval/results/<date>.json"
-```
-
-It prints each run's picks with their scores, then hits and precision at score thresholds from 0 to 90. `/cantrip-eval` exists only when `CANTRIP_EVAL` is set.
 
 ## License
 

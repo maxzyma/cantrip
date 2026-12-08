@@ -1,4 +1,4 @@
-import type { Cue, Entry } from '../types'
+import type { Cue, Entry, Level } from '../types'
 
 const SECTION = /^## (.+)\n([\s\S]*?)(?=^## |(?![\s\S]))/gm
 // Each entry is read on its own, so one dictionary may mix entries written in Chinese and in English:
@@ -45,23 +45,26 @@ export function parseDictionary(markdown: string): Entry[] {
   return entries
 }
 
-type Pick = { name: string; score: number }
+type Pick = { name: string; level: Level; here: string }
 type Picked = { picks?: unknown; unlisted?: unknown }
+const LEVELS: Record<string, Level> = { 必要: 'needed', 有益: 'useful', needed: 'needed', useful: 'useful' }
 
+/** A pick counts only with a band and its evidence: the line naming what the method gives for the matter at hand. */
 function asPick(value: unknown): Pick | undefined {
-  const v = value as { name?: unknown; score?: unknown } | null
-  if (typeof v?.name !== 'string' || typeof v.score !== 'number') return undefined
+  const v = value as { name?: unknown; level?: unknown; here?: unknown } | null
+  const level = typeof v?.level === 'string' ? LEVELS[v.level.trim()] : undefined
+  if (typeof v?.name !== 'string' || !level || typeof v.here !== 'string' || !v.here.trim()) return undefined
 
   // The list shows `name｜heading`; the model sometimes copies the whole line back.
-  return { name: (v.name.split('｜')[0] ?? '').trim(), score: Math.max(0, Math.min(100, Math.round(v.score))) }
+  return { name: (v.name.split('｜')[0] ?? '').trim(), level, here: v.here.trim() }
 }
 
 /**
- * Turns the model's reply into cues, best first, those under `minScore` dropped.
+ * Turns the model's reply into cues, needed ones first, otherwise in the model's order.
  * A listed name counts only when the dictionary has it; whether a cue is listed, or a starter
  * candidate, is never taken from the model.
  */
-export function toCues(reply: string, entries: Entry[], max: number, minScore: number, candidates: Entry[] = []): Cue[] {
+export function toCues(reply: string, entries: Entry[], max: number, candidates: Entry[] = []): Cue[] {
   const json = /\{[\s\S]*\}/.exec(reply)?.[0]
   if (!json) return []
   let picked: Picked
@@ -73,28 +76,29 @@ export function toCues(reply: string, entries: Entry[], max: number, minScore: n
 
   const byName = new Map(entries.map(e => [e.name, e]))
   const extra = asPick(picked.unlisted)
-  const offered = extra?.name && extra.score >= minScore && !byName.has(extra.name) ? extra : undefined
+  const offered = extra?.name && !byName.has(extra.name) ? extra : undefined
   const seen = new Set<string>()
+  const neededFirst = (a: { level: Level }, b: { level: Level }) => Number(b.level === 'needed') - Number(a.level === 'needed')
   const cues: Cue[] = (Array.isArray(picked.picks) ? picked.picks : [])
     .flatMap(p => asPick(p) ?? [])
-    .filter(p => p.score >= minScore && byName.has(p.name) && !seen.has(p.name) && seen.add(p.name))
-    .sort((a, b) => b.score - a.score)
-    // An unlisted name keeps the last place: the row is where new words are met.
+    .filter(p => byName.has(p.name) && !seen.has(p.name) && seen.add(p.name))
+    .sort(neededFirst)
+    // An unlisted name keeps a place: the row is where new words are met.
     .slice(0, offered ? max - 1 : max)
     .flatMap(p => {
       const e = byName.get(p.name)
 
-      return e ? [{ name: e.name, call: e.call, listed: true, score: p.score, trigger: e.trigger }] : []
+      return e ? [{ name: e.name, call: e.call, listed: true, level: p.level, here: p.here, trigger: e.trigger }] : []
     })
 
   if (offered && max > 0) {
     const starter = candidates.find(e => e.name === offered.name)
     cues.push(
       starter
-        ? { name: starter.name, call: starter.call, listed: false, score: offered.score, trigger: starter.trigger, starter: true }
-        : { name: offered.name, call: offered.name, listed: false, score: offered.score },
+        ? { name: starter.name, call: starter.call, listed: false, level: offered.level, here: offered.here, trigger: starter.trigger, starter: true }
+        : { name: offered.name, call: offered.name, listed: false, level: offered.level, here: offered.here },
     )
-    cues.sort((a, b) => b.score - a.score)
+    cues.sort(neededFirst)
   }
 
   return cues

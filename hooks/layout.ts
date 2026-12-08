@@ -14,13 +14,13 @@ export type Tone = 'success' | 'warning' | 'suggestion'
 export type Mark = { text: string; color: Tone }
 
 /**
- * Before the name, one cell for how much the next turn needs it, in the RULES' bands: ◆ (90+, likely
- * wrong without it), ◇ (under 90, clearly better with it); ✓ once adopted. Shape and color both carry it.
+ * Before the name, one cell for how much the next step needs it, in the RULES' bands: ◆ (needed, likely
+ * wrong without it), ◇ (useful, clearly better with it); ✓ once adopted. Shape and color both carry it.
  */
 export function lead(cue: Cue): Mark {
   if (cue.adopted) return { text: '✓', color: 'success' }
 
-  return cue.score >= 90 ? { text: '◆', color: 'warning' } : { text: '◇', color: 'suggestion' }
+  return cue.level === 'needed' ? { text: '◆', color: 'warning' } : { text: '◇', color: 'suggestion' }
 }
 
 /** After the name, one cell or none: + a starter candidate (adopting adds it), ? a name nobody checked. */

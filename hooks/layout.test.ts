@@ -2,14 +2,14 @@ import { expect, test } from 'claude-code/testing'
 
 import { cells, fit, lead, marker } from './layout'
 
-const cue = (name: string, trigger: string, score: number) => ({ name, trigger, score, call: name, listed: true })
+const cue = (name: string, trigger: string) => ({ name, trigger, level: 'useful' as const, here: trigger, call: name, listed: true })
 // Best first, as toCues gives them.
-const CUES = [cue('最小可复现实例', '缩小排查范围', 85), cue('事前验尸', '提前找失败', 82), cue('反事实推理', '检验依赖条件', 72)]
+const CUES = [cue('最小可复现实例', '缩小排查范围'), cue('事前验尸', '提前找失败'), cue('反事实推理', '检验依赖条件')]
 const triggers = (room: number | undefined) => fit(CUES, room, 3).map(s => (s.withTrigger ? s.cue.name : `-${s.cue.name}`))
 
-test('lead and marker take one cell each and follow the score bands', async () => {
-  expect(lead({ ...CUES[0]!, score: 90 }).text).toBe('◆')
-  expect(lead({ ...CUES[0]!, score: 89 }).text).toBe('◇')
+test('lead and marker take one cell each and follow the bands', async () => {
+  expect(lead({ ...CUES[0]!, level: 'needed' }).text).toBe('◆')
+  expect(lead(CUES[0]!).text).toBe('◇')
   expect(lead({ ...CUES[0]!, adopted: true }).text).toBe('✓')
   expect(marker(CUES[0]!)).toBeUndefined()
   expect(marker({ ...CUES[0]!, listed: false, starter: true })?.text).toBe('+')

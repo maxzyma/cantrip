@@ -3,10 +3,9 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Cue, Phase, Setup } from '../types'
 import { candidatesOf, parseDictionary, sectionOf, toCues, withSection } from './dictionary'
-import { offerEval, registerEval } from './eval'
-import { configFile, languageChoice, loadConfig, withLanguage, type Config, type Language, type LanguageChoice } from './config'
+import { configFile, languageChoice, ledgerFile, loadConfig, withLanguage, type Config, type Language, type LanguageChoice } from './config'
 import { cells, fit, lead, marker } from './layout'
-import { MAX_CUES, MIN_SCORE, PRODUCTION_VARIANT, RULES, matchPrompt } from './match'
+import { MAX_CUES, matchPrompt, namesIn, screen } from './match'
 
 const cues = atom({ plugin: 'cantrip', key: 'cues' } as const, [] as Cue[])
 const setup = atom({ plugin: 'cantrip', key: 'setup' } as const, null as Setup | null)
@@ -16,6 +15,10 @@ const phase = atom({ plugin: 'cantrip', key: 'phase' } as const, 'waiting' as Ph
 const dismissed = atom({ plugin: 'cantrip', key: 'dismissed' } as const, false)
 // `settings` opens the row's second state, as ponytail's band does: each setting with its choices, one press to set.
 // It holds the language shown as chosen, so a press redraws the row; false when closed.
+// Words shown earlier in this session and not taken: not cued again, or the row repeats itself turn after turn.
+const passed = atom({ plugin: 'cantrip', key: 'passed' } as const, [] as string[])
+// Dictionary words in the person's last prompt: they have it in mind, so it is not cued back at them.
+const said = atom({ plugin: 'cantrip', key: 'said' } as const, [] as string[])
 const settingsOpen = atom({ plugin: 'cantrip', key: 'settingsOpen' } as const, false as LanguageChoice | false)
 
 // A path cannot be picked from buttons, so it is typed: this is filled into the prompt, never sent, and the
@@ -39,6 +42,7 @@ const TEXT = {
     badConfig: 'config.json is not valid JSON; fix it first',
     notAdded: (name: string) => `could not add ${name} to the dictionary`,
     notMatched: 'could not match this turn',
+    tooOld: 'cues need a newer Claude Code',
   },
   zh: {
     brand: '锦囊',
@@ -57,6 +61,7 @@ const TEXT = {
     badConfig: 'config.json 不是合法的 JSON，先修好它',
     notAdded: (name: string) => `没能把${name}加入词典`,
     notMatched: '这一轮没能匹配',
+    tooOld: '提示需要更新的 Claude Code',
   },
 } satisfies Record<Language, { empty: Record<Phase, string> } & Record<string, unknown>>
 const OURS = [TEXT.en.setDictionaryPath, TEXT.zh.setDictionaryPath]
@@ -74,11 +79,21 @@ const BRAND_COLOR = '#E0569E'
 const GAP = 3
 
 
-// $.fs has no append: read, then write the file whole. $.fs.write creates the directory.
-async function record($: EngineInterface, file: string, row: Record<string, unknown>) {
-  const line = JSON.stringify({ at: new Date(await $.clock.now()).toISOString(), session: await $.session.id(), ...row })
+// $.fs has no append: read, then write the file whole. Each session has its own file, so none overwrites another's rows.
+async function record($: EngineInterface, ledger: string, row: Record<string, unknown>) {
+  const session = await $.session.id()
+  const file = ledgerFile(ledger, session)
+  const line = JSON.stringify({ at: new Date(await $.clock.now()).toISOString(), session, ...row })
   const existing = await $.fs.read(file).catch(() => '')
   await $.fs.write(file, `${existing}${line}\n`)
+}
+
+async function familiarNames($: EngineInterface, file: string): Promise<Record<string, string>> {
+  try {
+    return JSON.parse(await $.fs.read(file)) as Record<string, string>
+  } catch {
+    return {}
+  }
 }
 
 /**
@@ -107,38 +122,74 @@ async function showSetup($: EngineInterface, state: Setup | null) {
 }
 
 async function suggest($: EngineInterface, answer: string) {
-  const { dictionary, ledger, seen, starter } = await loadConfig($)
+  const { dictionary, ledger, seen, starter, familiar, language } = await loadConfig($)
   const markdown = await $.fs.read(dictionary).catch(() => undefined)
   if (markdown === undefined) return showSetup($, 'unreadable')
   await showSetup($, null)
 
-  // No length floor: whether a short turn has anything to match is the model's call ("宁缺毋滥").
-  const asked = (await $.session.messages()).findLast(m => m.role === 'user' && m.text.trim())?.text ?? ''
-  if (!asked) return update($, cues, () => [])
+  const quiet = async (row: Record<string, unknown>) => {
+    await update($, cues, () => [])
+    await update($, phase, () => 'done' as const)
+    await record($, ledger, row)
+  }
   const entries = parseDictionary(markdown)
   // A starter that cannot be read only means no candidates this turn.
   const starterText = starter ? await $.fs.read(starter).catch(() => '') : ''
   const candidates = candidatesOf(parseDictionary(starterText), entries, seen)
-  const reply = await $.model.complete({
-    model: 'haiku',
-    system: RULES,
-    prompt: matchPrompt(entries, asked, answer, PRODUCTION_VARIANT, candidates),
-    maxTokens: 300,
-  })
-  const found = reply.isAnswered ? toCues(reply.text, entries, MAX_CUES, MIN_SCORE, candidates) : []
-  await update($, cues, () => found)
+  const skipped = await read($, passed)
+  // The judgment needs the whole conversation, which only the session's own fork has. It always resolves, so a
+  // rejection is a build without it: no cue, and the row says why.
+  const reply = await Promise.resolve()
+    .then(() => $.model.fork({ prompt: matchPrompt(entries, answer, candidates, skipped), effort: 'low' }))
+    .catch(() => undefined)
+  if (reply === undefined) {
+    $.ui.status(TEXT[language].tooOld)
+
+    return quiet({ event: 'failed', reason: 'no-fork' })
+  }
+  // Every turn is recorded, so a quiet row can be told from a failed call.
+  if (!reply.isAnswered) {
+    if (reply.reason !== 'nothing-to-fork') $.ui.status(TEXT[language].notMatched)
+
+    return quiet({ event: 'failed', reason: reply.reason })
+  }
+  const picks = toCues(reply.text, entries, MAX_CUES, candidates)
+  const { shown, held } = screen(picks, { familiar: Object.keys(await familiarNames($, familiar)), said: await read($, said), passed: skipped })
+  await update($, cues, () => shown)
   await update($, phase, () => 'done' as const)
-  if (found.length > 0) {
-    await record($, ledger, { event: 'cued', words: found.map(c => ({ name: c.name, score: c.score })) })
+  await record($, ledger, {
+    event: 'judged',
+    words: shown.map(c => ({ name: c.name, level: c.level, here: c.here, listed: c.listed })),
+    held,
+  })
+}
+
+/**
+ * The person's own prompt, read where it is sent: which dictionary words it names, which of them cantrip did not
+ * just show (typed unprompted: familiar from now on), and which shown cues were left untaken (passed over).
+ */
+async function heard($: EngineInterface, text: string) {
+  const { dictionary, ledger, familiar } = await loadConfig($)
+  const markdown = await $.fs.read(dictionary).catch(() => '')
+  const row = await read($, cues)
+  const named = namesIn(text, parseDictionary(markdown).map(e => e.name))
+  await update($, said, () => named)
+  await update($, passed, list => [...new Set([...list, ...row.filter(c => !c.adopted && !named.includes(c.name)).map(c => c.name)])])
+  if (named.length === 0) return
+  const adopted = named.filter(name => row.some(c => c.name === name && c.adopted))
+  const unprompted = named.filter(name => !row.some(c => c.name === name))
+  await record($, ledger, { event: 'said', words: named, adopted, unprompted })
+  const known = await familiarNames($, familiar)
+  const fresh = unprompted.filter(name => !(name in known))
+  if (fresh.length > 0) {
+    const at = new Date(await $.clock.now()).toISOString()
+    await $.fs.write(familiar, JSON.stringify({ ...known, ...Object.fromEntries(fresh.map(name => [name, at])) }, null, 2))
   }
 }
 
 export const register: Register = on => {
-  registerEval(on)
-
   on('session.start', async ($, e, next) => {
     const result = await next(e)
-    await offerEval($)
     const { dictionary } = await loadConfig($)
     const state: Setup | null = await $.fs.read(dictionary).then(() => null, () => 'unreadable' as const)
     await showSetup($, state)
@@ -149,6 +200,9 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     // The last cues stay, dimmed, until this turn's are matched. A failed update must not hold the prompt back.
     await update($, phase, () => 'running' as const).catch(() => undefined)
+    // Only the person's own words: an agent's message or a notification says nothing of what they have in mind.
+    const own = e.origin === undefined ? !e.isMeta : e.origin.kind === 'composer' || e.origin.kind === 'bridge'
+    if (own && !e.command) await heard($, e.text).catch(() => undefined)
 
     return next(e)
   })
@@ -289,7 +343,7 @@ export const register: Register = on => {
       // Filled, never submitted: sending it stays the person's choice.
       await $.prompt.fill({ text: cue.call, mode: 'insert' })
       const config = await loadConfig($)
-      await record($, config.ledger, { event: 'adopted', word: cue.name, listed: cue.listed, score: cue.score })
+      await record($, config.ledger, { event: 'adopted', word: cue.name, listed: cue.listed, level: cue.level })
       const added = cue.starter ? await addFromStarter($, config, cue.name) : false
       // The row stays: the pressed cue is marked ✓, and an added starter word is now listed.
       await update($, cues, list =>

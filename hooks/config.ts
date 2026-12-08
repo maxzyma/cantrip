@@ -21,11 +21,22 @@ export type Config = {
   dictionary: string
   /** The language of the sentences cantrip fills into the prompt for the person to continue, and of the starter dictionary. */
   language: Language
+  /** The ledger as configured; each session writes its own file beside it (`ledgerFile`). */
   ledger: string
+  /** Names the person has typed without a cue: `{ name: first time }`. Such a word is cued by its name alone. */
+  familiar: string
   /** Starter names the person has already seen: those in it when the starter dictionary was copied. */
   seen: string[]
   /** The starter dictionary, when another one is set: its newer entries are offered as cues. */
   starter?: string
+}
+
+/**
+ * Where one session's ledger rows go: `<ledger without .jsonl>/<session>.jsonl`. $.fs has no append, so a file
+ * shared by sessions running at once would lose rows to each other's whole-file writes.
+ */
+export function ledgerFile(ledger: string, session: string): string {
+  return `${ledger.endsWith('.jsonl') ? ledger.slice(0, -'.jsonl'.length) : `${ledger}.d`}/${session}.jsonl`
 }
 
 /** `$XDG_CONFIG_HOME/cantrip`, else `~/.config/cantrip`. */
@@ -45,7 +56,7 @@ export function parseConfig(text: string | undefined, dir: string, env: Partial<
   const pick = (key: 'dictionary' | 'ledger' | 'language') => env[key]?.trim() || (typeof file[key] === 'string' ? file[key].trim() : '')
   const seen = Array.isArray(file.starterSeen) ? file.starterSeen.filter((n): n is string => typeof n === 'string') : []
 
-  return { dictionary: pick('dictionary'), ledger: pick('ledger') || `${dir}/ledger.jsonl`, language: languageOf(pick('language'), ...locale), seen }
+  return { dictionary: pick('dictionary'), ledger: pick('ledger') || `${dir}/ledger.jsonl`, language: languageOf(pick('language'), ...locale), seen, familiar: `${dir}/familiar.json` }
 }
 
 /** What the file itself says: `auto` when it names no language, so the system locale decides. */

@@ -1,6 +1,6 @@
 ---
 name: magic-words
-description: Background and rules for AI magic words (方法名, method names used to call a method in a prompt), the person's magic-word dictionary, and the cantrip (锦囊) config that points to it. Use when looking up, explaining, adding or revising a magic word or a dictionary entry, or when asked to show or change the cantrip (锦囊) config or set its dictionary path, or how often the words are used.
+description: Background and rules for AI magic words (方法名, method names used to call a method in a prompt), the person's magic-word dictionary, and the cantrip (锦囊) config that points to it. Use when looking up, explaining, adding or revising a magic word or a dictionary entry, or when asked to show or change the cantrip (锦囊) config or set its dictionary path, how often the words are used, or to review the cues cantrip showed (复盘锦囊).
 ---
 
 # AI magic words
@@ -52,6 +52,23 @@ python3 <plugin>/stats/usage.py check    # entries whose call sentence does not 
 ```
 
 It reads the dictionary from the config and keeps its hits and read offsets in `usage/` beside config.json; sessions are only read. The first scan reads every session on the machine and can take minutes. A hit keeps the word, time, session and origin, never the prompt text. Report the table as it comes; a count says a word was used, not that using it helped. Run `check` after adding or revising an entry: an adopted cue fills in the call sentence, so a call that does not name its word teaches another phrase.
+
+## Reviewing the cues
+
+The ledger is the config's `ledger` path, plus one file per session in the folder of the same name without `.jsonl`. Its rows:
+
+- `judged`: one per turn. `words` are the cues drawn, each with its `level` and `here` (the line on the matter at hand); `held` names the words withheld and why (`said`: in the prompt just sent; `passed`: shown earlier and not taken). Empty `words` is a quiet turn.
+- `failed`: the call gave no judgment; `reason` says why.
+- `adopted`: a cue was pressed. `said`: dictionary words in a prompt the person sent; `unprompted` are those cantrip had not just shown.
+- `labelled`: the person's verdict on a judged row.
+
+When asked to review the cues, take about ten `judged` rows from the last week that have no `labelled` row, at least a third of them quiet turns. For each, show when it was, the cues with their lines or that the row was quiet, and enough of that turn for the person to recognise it (the session's transcript at that time, under `~/.claude/projects/`). Ask for one verdict per row, then append it to `labels.jsonl` in the ledger folder:
+
+```json
+{ "at": "<now, ISO>", "event": "labelled", "session": "<the row's session>", "judgedAt": "<the row's at>", "verdict": "right | unwanted | wrong-word | missed", "word": "<the word meant, when there is one>" }
+```
+
+`unwanted`: a cue was shown and none was needed. `wrong-word`: another word fitted. `missed`: the row was quiet and a word fitted. After the last row, give the count of each verdict and the `failed` rows by reason. The labels are the only view of missed cues, and what they suggest for the judging rules or an entry's sticking point is the person's to decide: say it, change nothing.
 
 ## An entry
 

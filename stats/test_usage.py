@@ -156,6 +156,20 @@ class UsageTest(unittest.TestCase):
                                       "words": [{"name": "系统思维", "score": 80}]}))
         self.assertEqual(usage.followed(ledger, hits, name_of), {"系统思考": [1, 1]})
 
+    def test_ledger_reads_each_sessions_file_and_judged_rows(self):
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(json.dumps({"at": "2026-01-01T00:00:00Z", "session": "s1", "event": "cued",
+                                      "words": [{"name": "事前验尸", "score": 80}]}) + "\n")
+        (self.home / "ledger").mkdir()
+        (self.home / "ledger/s2.jsonl").write_text("\n".join(json.dumps(row) for row in [
+            {"at": "2026-01-02T00:00:00Z", "session": "s2", "event": "judged",
+             "words": [{"name": "事前验尸", "level": "useful", "here": "x"}], "held": {}},
+            {"at": "2026-01-02T00:10:00Z", "session": "s2", "event": "judged", "words": [], "held": {}},
+            {"at": "2026-01-02T00:20:00Z", "session": "s2", "event": "failed", "reason": "api-error"}]))
+        hits = [{"ts": "2026-01-02T00:05:00Z", "session": "s2", "origin": "user", "word": "事前验尸"}]
+        self.assertEqual(usage.followed(ledger, hits), {"事前验尸": [2, 1]})
+        self.assertEqual(len(usage.ledger_rows(ledger, "failed")), 1)
+
     def test_followed_counts_the_next_prompt_only(self):
         ledger = self.home / "ledger.jsonl"
         cue = lambda at, *names: json.dumps({"at": at, "session": "s1", "event": "cued",
