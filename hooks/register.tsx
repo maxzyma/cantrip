@@ -55,9 +55,9 @@ const TEXT = {
       "What's thought for you won't stick.",
       'Nobody can think it for you.',
     ],
-    example: (call: string) => `e.g. ${call}`,
+    example: (call: string) => `e.g. “${call}”`,
     writeOn: 'Now write what to use it on, and why',
-    mirror: (own: number, given: number) => ` 30d: yours ${own} · cued ${given}`,
+    mirror: (own: number, given: number) => ` 30d · yours ${own} · cued ${given}`,
   },
   zh: {
     brand: '锦囊',
@@ -78,9 +78,9 @@ const TEXT = {
     badConfig: 'config.json 不是合法的 JSON，先修好它',
     notAdded: (name: string) => `没能把${name}加入词典`,
     ideas: ['自己想过，才算真学会', '方法是借的，想法得是自己的', '锦囊只点个名，主意你自己拿', '替你想好的，学不会', '想，还得自己想'],
-    example: (call: string) => `比如：${call}`,
-    writeOn: '接着写：用在哪、为了什么',
-    mirror: (own: number, given: number) => ` 近 30 天：自己想到 ${own} · 提示给的 ${given}`,
+    example: (call: string) => `比如“${call}”`,
+    writeOn: '接着写用在哪、为了什么',
+    mirror: (own: number, given: number) => ` 近 30 天自己想到 ${own} · 提示给的 ${given}`,
   },
 } satisfies Record<Language, { empty: Record<Phase, string> } & Record<string, unknown>>
 const OURS = [TEXT.en.setDictionaryPath, TEXT.zh.setDictionaryPath]

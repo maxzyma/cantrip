@@ -190,7 +190,7 @@ test('a press fills the name alone; the ledger says whether it was sent with not
   await view.unmount()
   // The name alone in the box; the entry's call only as an example in the status line.
   expect(filled).toEqual(['事前验尸'])
-  expect(lines).toContain('比如：对这份计划做一次事前验尸')
+  expect(lines).toContain('比如“对这份计划做一次事前验尸”')
 
   const said = async (text: string) => {
     await $.prompt.submit({ text, origin: { kind: 'composer' }, wait: false })
@@ -205,7 +205,7 @@ test('a press fills the name alone; the ledger says whether it was sent with not
 
 test('the idea: a slogan in quotes, none of the last few, then who brought up the words lately', () => {
   const first = idea('zh', [], 1, 2, 0)
-  expect(first.text).toBe('“自己想过，才算真学会” 近 30 天：自己想到 1 · 提示给的 2')
+  expect(first.text).toBe('“自己想过，才算真学会” 近 30 天自己想到 1 · 提示给的 2')
   expect(first.recent).toEqual([0])
   // The last three are skipped; the oldest drops out of the window.
   expect(idea('zh', [0, 1, 2], 0, 0, 0)).toEqual({ text: '“替你想好的，学不会”', recent: [1, 2, 3] })

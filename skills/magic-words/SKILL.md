@@ -83,7 +83,7 @@ The heading reads `卡点：中文名（Original）`: the sticking point the met
 - **中文名称、母语原词与语种**: the name, the term in the language it originated in, that language, and whether it is a theory, method or practice principle. Habitual alternative names go on a line `**别名**：甲、乙`.
 - **方法内核**: one sentence on what action the method carries out, understood on its own, at most 38 Chinese characters (150 characters in English). Cantrip shows this sentence under a word the person has not used yet, so it holds only the action: a limit or condition is written into 常见误用, as the misuse it guards against.
 - **适用卡点** (`Sticking point` in English; optional): one sentence on what being stuck looks like, when the heading's short form is not enough. An older entry may carry both under 适用卡点与方法内核, sticking point first; when revising one, split it.
-- **一句调用**: the name plus a task, as an example of how the person calls it. When the word is adopted, cantrip shows it in the status line as `比如：…` and never fills it in: a press fills the name alone, and what to use it on is the person's to write.
+- **一句调用**: the name plus a task, as an example of how the person calls it. When the word is adopted, cantrip shows it in the status line as `比如“…”` and never fills it in: a press fills the name alone, and what to use it on is the person's to write.
 - **执行标志** and **常见误用**: how to tell the method actually carried out from the term merely performed.
 - **来源与效果**: the checked source, models and cases where it was tried; with no evidence, say the effect is unverified.
 
