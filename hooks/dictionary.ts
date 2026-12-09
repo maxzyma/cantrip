@@ -76,6 +76,11 @@ function asPick(value: unknown): Pick | undefined {
  * A listed name counts only when the dictionary has it; whether a cue is listed, or a starter
  * candidate, is never taken from the model.
  */
+/** The entry's own call sentence, shown after a press as an example to write from; none when the entry has no call. */
+function exampleOf(e: Entry): string | undefined {
+  return e.call !== e.name ? e.call : undefined
+}
+
 export function toCues(reply: string, entries: Entry[], max: number, candidates: Entry[] = []): Cue[] {
   const json = /\{[\s\S]*\}/.exec(reply)?.[0]
   if (!json) return []
@@ -100,14 +105,14 @@ export function toCues(reply: string, entries: Entry[], max: number, candidates:
     .flatMap(p => {
       const e = byName.get(p.name)
 
-      return e ? [{ name: e.name, listed: true, level: p.level, here: p.here, trigger: e.trigger, core: e.core }] : []
+      return e ? [{ name: e.name, example: exampleOf(e), listed: true, level: p.level, here: p.here, trigger: e.trigger, core: e.core }] : []
     })
 
   if (offered && max > 0) {
     const starter = candidates.find(e => e.name === offered.name)
     cues.push(
       starter
-        ? { name: starter.name, listed: false, level: offered.level, here: offered.here, trigger: starter.trigger, core: starter.core, starter: true }
+        ? { name: starter.name, example: exampleOf(starter), listed: false, level: offered.level, here: offered.here, trigger: starter.trigger, core: starter.core, starter: true }
         : { name: offered.name, listed: false, level: offered.level, here: offered.here, core: offered.core },
     )
     cues.sort(neededFirst)

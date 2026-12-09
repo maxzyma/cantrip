@@ -21,7 +21,7 @@ export type Entry = {
  * `starter`: unlisted, but in the starter dictionary, its source checked; adopting it adds the entry.
  * `adopted`: pressed this turn; the cue stays in the row, marked.
  */
-export type Cue = { name: string; listed: boolean; level: Level; here: string; trigger?: string; core?: string; starter?: boolean; adopted?: boolean }
+export type Cue = { name: string; example?: string; listed: boolean; level: Level; here: string; trigger?: string; core?: string; starter?: boolean; adopted?: boolean }
 
 export type Level = 'needed' | 'useful'
 
@@ -33,6 +33,6 @@ export type Phase = 'waiting' | 'running' | 'matching' | 'done' | 'failed' | 'ol
 
 declare module 'claude-code' {
   interface PluginState {
-    cantrip: { cues: Cue[]; setup: Setup | null; dismissed: boolean; phase: Phase; passed: string[]; said: string[]; expanded: boolean; settingsOpen: 'auto' | 'zh' | 'en' | false }
+    cantrip: { cues: Cue[]; setup: Setup | null; dismissed: boolean; phase: Phase; passed: string[]; said: string[]; expanded: boolean; reminded: boolean; settingsOpen: 'auto' | 'zh' | 'en' | false }
   }
 }

@@ -21,6 +21,8 @@ const passed = atom({ plugin: 'cantrip', key: 'passed' } as const, [] as string[
 const said = atom({ plugin: 'cantrip', key: 'said' } as const, [] as string[])
 // One cue a row with its whole line, as ponytail's Details: opened by a press when the single row left something out.
 const expanded = atom({ plugin: 'cantrip', key: 'expanded' } as const, false)
+// The idea is said once a session, when the row first offers cues.
+const reminded = atom({ plugin: 'cantrip', key: 'reminded' } as const, false)
 const settingsOpen = atom({ plugin: 'cantrip', key: 'settingsOpen' } as const, false as LanguageChoice | false)
 
 // A path cannot be picked from buttons, so it is typed: this is filled into the prompt, never sent, and the
@@ -45,7 +47,17 @@ const TEXT = {
     draft: 'the prompt holds a draft; send or clear it first',
     badConfig: 'config.json is not valid JSON; fix it first',
     notAdded: (name: string) => `could not add ${name} to the dictionary`,
-    use: (name: string) => `Use ${name} `,
+    // Each written in English, not translated: one claim, that the thinking is the person's.
+    ideas: [
+      "Think it through yourself. That's how it sticks.",
+      'Borrow the method. Keep the thinking.',
+      'Cantrip names it. You make the call.',
+      "What's thought for you won't stick.",
+      'Nobody can think it for you.',
+    ],
+    example: (call: string) => `e.g. ${call}`,
+    writeOn: 'Now write what to use it on, and why',
+    mirror: (own: number, given: number) => ` 30d: yours ${own} · cued ${given}`,
   },
   zh: {
     brand: '锦囊',
@@ -65,7 +77,10 @@ const TEXT = {
     draft: '输入框里有草稿，先发送或清空',
     badConfig: 'config.json 不是合法的 JSON，先修好它',
     notAdded: (name: string) => `没能把${name}加入词典`,
-    use: (name: string) => `用${name}`,
+    ideas: ['自己想过，才算真学会', '方法是借的，想法得是自己的', '锦囊只点个名，主意你自己拿', '替你想好的，学不会', '想，还得自己想'],
+    example: (call: string) => `比如：${call}`,
+    writeOn: '接着写：用在哪、为了什么',
+    mirror: (own: number, given: number) => ` 近 30 天：自己想到 ${own} · 提示给的 ${given}`,
   },
 } satisfies Record<Language, { empty: Record<Phase, string> } & Record<string, unknown>>
 const OURS = [TEXT.en.setDictionaryPath, TEXT.zh.setDictionaryPath]
@@ -92,12 +107,68 @@ async function record($: EngineInterface, ledger: string, row: Record<string, un
   await $.fs.write(file, `${existing}${line}\n`)
 }
 
-async function familiarNames($: EngineInterface, file: string): Promise<Record<string, string>> {
+const MONTH = 30 * 24 * 3600 * 1000
+type Origin = { at: number; own: boolean }
+
+/** Who brought up each dictionary word the person sent: themselves (`own`), or the row that showed it. Kept 30 days, across sessions. */
+async function remember($: EngineInterface, owns: boolean[]) {
+  if (owns.length === 0) return
+  const now = await $.clock.now()
+  const kept = ((await $.store.get('origins')) as Origin[] | undefined ?? []).filter(o => now - o.at < MONTH)
+  await $.store.set('origins', [...kept, ...owns.map(own => ({ at: now, own }))])
+}
+
+/** The mirror beside the idea: a count, not a verdict; the person reads it for themselves. */
+async function origins($: EngineInterface): Promise<{ own: number; given: number }> {
+  const now = await $.clock.now()
+  const kept = ((await $.store.get('origins')) as Origin[] | undefined ?? []).filter(o => now - o.at < MONTH)
+
+  return { own: kept.filter(o => o.own).length, given: kept.filter(o => !o.own).length }
+}
+
+// A slogan said again too soon goes unread.
+const RECENT = 3
+
+/** The idea once a session, the first time the row offers cues: a slogan in quotes, then who brought up the words lately. */
+export async function sayIdea($: EngineInterface, language: Language) {
+  if (await read($, reminded)) return
+  await update($, reminded, () => true)
+  const recent = ((await $.store.get(`ideas.${language}`).catch(() => undefined)) as number[] | undefined) ?? []
+  const { own, given } = await origins($).catch(() => ({ own: 0, given: 0 }))
+  const said = idea(language, recent, own, given, Math.random())
+  await $.store.set(`ideas.${language}`, said.recent).catch(() => undefined)
+  $.ui.status(said.text)
+}
+
+/** A slogan at random, none of the last few, in quotes so it reads apart from the count after it. */
+export function idea(language: Language, recent: number[], own: number, given: number, random: number) {
+  const ideas = TEXT[language].ideas
+  const fresh = ideas.map((_, i) => i).filter(i => !recent.includes(i))
+  const pick = fresh[Math.floor(random * fresh.length)] ?? 0
+
+  return {
+    text: `“${ideas[pick]}”` + (own + given > 0 ? TEXT[language].mirror(own, given) : ''),
+    recent: [...recent, pick].slice(-RECENT),
+  }
+}
+
+// Typed unprompted this many times before the line before the name gives way: once can be a lucky recall.
+export const FAMILIAR_AT = 3
+type Familiar = Record<string, { at: string; count: number }>
+
+/** Each word the person typed unprompted, with when first and how often. A bare time is the older form: once. */
+async function typedUnprompted($: EngineInterface, file: string): Promise<Familiar> {
   try {
-    return JSON.parse(await $.fs.read(file)) as Record<string, string>
+    const raw = JSON.parse(await $.fs.read(file)) as Record<string, string | { at: string; count: number }>
+
+    return Object.fromEntries(Object.entries(raw).map(([name, v]) => [name, typeof v === 'string' ? { at: v, count: 1 } : v]))
   } catch {
     return {}
   }
+}
+
+async function familiarNames($: EngineInterface, file: string): Promise<string[]> {
+  return Object.entries(await typedUnprompted($, file)).filter(([, v]) => v.count >= FAMILIAR_AT).map(([name]) => name)
 }
 
 /**
@@ -155,8 +226,10 @@ async function suggest($: EngineInterface, answer: string) {
     return quiet({ event: 'failed', reason: reply.reason }, reply.reason === 'nothing-to-fork' ? 'done' : 'failed')
   }
   const picks = toCues(reply.text, entries, MAX_CUES, candidates)
-  const { shown, held } = screen(picks, { familiar: Object.keys(await familiarNames($, familiar)), said: await read($, said), passed: skipped })
+  const { shown, held } = screen(picks, { familiar: await familiarNames($, familiar), said: await read($, said), passed: skipped })
   await update($, cues, () => shown)
+  // Not when the person already sent the next prompt: the idea would hang over a turn it does not belong to.
+  if (shown.length > 0 && (await read($, phase)) === 'matching') await sayIdea($, language)
   await update($, phase, () => 'done' as const)
   await record($, ledger, {
     event: 'judged',
@@ -167,10 +240,10 @@ async function suggest($: EngineInterface, answer: string) {
 
 /**
  * The person's own prompt, read where it is sent: which dictionary words it names, which of them cantrip did not
- * just show (typed unprompted: familiar from now on), and which shown cues were left untaken (passed over).
+ * just show (typed unprompted: counted toward familiar), and which shown cues were left untaken (passed over).
  */
 async function heard($: EngineInterface, text: string) {
-  const { dictionary, ledger, familiar, language } = await loadConfig($)
+  const { dictionary, ledger, familiar } = await loadConfig($)
   const markdown = await $.fs.read(dictionary).catch(() => '')
   const row = await read($, cues)
   const named = namesIn(text, parseDictionary(markdown).map(e => e.name))
@@ -179,14 +252,16 @@ async function heard($: EngineInterface, text: string) {
   if (named.length === 0) return
   const adopted = named.filter(name => row.some(c => c.name === name && c.adopted))
   const unprompted = named.filter(name => !row.some(c => c.name === name))
-  // Sent as filled, with nothing of the person's own: the press stood in for their thinking. The review counts these.
-  const verbatim = adopted.some(name => text.trim() === TEXT[language].use(name).trim())
+  // The name alone, or the example copied whole: nothing of the person's own. The review counts these.
+  const verbatim = row.some(c => c.adopted && [c.name, c.example].includes(text.trim()))
   await record($, ledger, { event: 'said', words: named, adopted, unprompted, ...(adopted.length > 0 ? { verbatim } : {}) })
-  const known = await familiarNames($, familiar)
-  const fresh = unprompted.filter(name => !(name in known))
-  if (fresh.length > 0) {
+  // The mirror is a count to read, never a step the prompt waits on.
+  await remember($, named.map(name => !row.some(c => c.name === name))).catch(() => undefined)
+  if (unprompted.length > 0) {
+    const known = await typedUnprompted($, familiar)
     const at = new Date(await $.clock.now()).toISOString()
-    await $.fs.write(familiar, JSON.stringify({ ...known, ...Object.fromEntries(fresh.map(name => [name, at])) }, null, 2))
+    const counted = Object.fromEntries(unprompted.map(name => [name, { at: known[name]?.at ?? at, count: (known[name]?.count ?? 0) + 1 }]))
+    await $.fs.write(familiar, JSON.stringify({ ...known, ...counted }, null, 2))
   }
 }
 
@@ -205,10 +280,11 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     // The last cues stay, dimmed, until this turn's are matched. A failed update must not hold the prompt back.
     await update($, phase, () => 'running' as const).catch(() => undefined)
-    // What a press said in the status line answered that press; the next prompt ends it.
-    $.ui.status(undefined)
     // Only the person's own words: an agent's message or a notification says nothing of what they have in mind.
     const own = e.origin === undefined ? !e.isMeta : e.origin.kind === 'composer' || e.origin.kind === 'bridge'
+    // Whatever the status line said answered a moment the person has now acted on; a notification arriving
+    // meanwhile does not end it.
+    if (own) $.ui.status(undefined)
     if (own && !e.command) await heard($, e.text).catch(() => undefined)
 
     return next(e)
@@ -345,8 +421,12 @@ export const register: Register = on => {
     const adopt = async (cue: Cue, surface: typeof e.surface) => {
       await $.ui.copy({ text: cue.name, surface })
       const config = await loadConfig($)
-      // The name alone, never an object or a goal: what to use it on, and why, is the person's to write. Never submitted.
-      await $.prompt.fill({ text: TEXT[config.language].use(cue.name), mode: 'insert' })
+      // The name alone, no verb: how to call it, on what and why, is the person's to write. Never submitted.
+      await $.prompt.fill({ text: cue.name, mode: 'insert' })
+      // Replaces the idea, which has had its moment once a cue is chosen: the entry's call as an example to write
+      // from, never typed in for them. The person's next prompt clears it.
+      const tt = TEXT[config.language]
+      $.ui.status(cue.example ? tt.example(cue.example) : tt.writeOn)
       await record($, config.ledger, { event: 'adopted', word: cue.name, listed: cue.listed, level: cue.level })
       const added = cue.starter ? await addFromStarter($, config, cue.name) : false
       // The row stays: the pressed cue is marked ✓, and an added starter word is now listed.
@@ -380,9 +460,11 @@ export const register: Register = on => {
         {label}
       </Button>
     )
-    // The press that opens the rows is offered only when the row leaves something out, and then takes its own room.
+    // The press that opens the rows is offered when opening shows more: something the row left out, or what a
+    // word not yet used does, which the single row never shows. It then takes its own room.
     const whole = fit(shown, room, GAP)
-    const laid = cut(shown, whole) && room !== undefined ? fit(shown, room - cells(t.more) - GAP, GAP) : whole
+    const more = cut(shown, whole) || shown.some(c => c.trigger !== undefined && c.core !== undefined)
+    const laid = more && room !== undefined ? fit(shown, room - cells(t.more) - GAP, GAP) : whole
 
     return stack(
       <Box flexDirection="column" width={width}>
@@ -393,7 +475,7 @@ export const register: Register = on => {
           {busy && <Text dimColor>{t.empty.matching}</Text>}
           {/* settings at the right edge, as ponytail's controls: its place never moves with the cues. */}
           <Box flexGrow={1} />
-          {open ? toggle(t.less) : cut(shown, whole) && toggle(t.more)}
+          {open ? toggle(t.less) : more && toggle(t.more)}
           {settings}
         </Box>
         {open &&

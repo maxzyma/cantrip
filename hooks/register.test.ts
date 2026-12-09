@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { mayFill } from './register'
+import { idea, mayFill } from './register'
 
 test('a typed draft is kept; an empty box or a sentence cantrip filled is replaced', () => {
   expect(mayFill('')).toBe(true)
@@ -11,7 +11,7 @@ test('a typed draft is kept; an empty box or a sentence cantrip filled is replac
   expect(mayFill('设置锦囊词典路径：/my/words.md')).toBe(false)
 })
 
-test('a sent prompt records the dictionary words in it; one cantrip had not shown becomes familiar', async ($, on) => {
+test('a sent prompt records the dictionary words in it; one cantrip had not shown is counted toward familiar', async ($, on) => {
   const files: Record<string, string> = {
     '/h/.config/cantrip/config.json': '{"dictionary":"/d.md","language":"zh"}',
     '/d.md': '## 提前找失败：事前验尸（Premortem）\n\n## 重新推导：第一性原理（First Principles）\n',
@@ -43,10 +43,10 @@ test('a sent prompt records the dictionary words in it; one cantrip had not show
     adopted: [],
     unprompted: ['第一性原理'],
   })
-  expect(Object.keys(JSON.parse(files['/h/.config/cantrip/familiar.json'] ?? '{}'))).toEqual(['第一性原理'])
+  expect(JSON.parse(files['/h/.config/cantrip/familiar.json'] ?? '{}')).toEqual({ '第一性原理': { at: '2026-12-08T00:00:00.000Z', count: 1 } })
 })
 
-test('more opens one row a cue with what the method does; less closes it; a row that hides nothing offers neither', async ($, on) => {
+test('more opens one row a cue with what the method does; less closes it; offered when opening shows more', async ($, on) => {
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? '/h' : undefined }))
   on('fs.read', (_, e) => {
     if (e.path !== '/h/.config/cantrip/config.json') throw new Error('missing')
@@ -79,10 +79,17 @@ test('more opens one row a cue with what the method does; less closes it; a row 
   expect(await narrow.find({ type: 'Text', text: /假设计划已经失败/ })).toBeUndefined()
   await narrow.unmount()
 
+  // A wide row leaves nothing out, yet opening still shows what a word not yet used does.
   columns = 200
   const wide = await mount()
-  expect(await wide.find({ key: 'expand' })).toBeUndefined()
+  expect(await wide.find({ key: 'expand' })).toBeDefined()
   await wide.unmount()
+
+  // Nothing left out and no word to explain: nothing to open.
+  row.splice(0, row.length, { name: '第一性原理', listed: true, level: 'useful', here: '重推订单库的迁移' } as (typeof row)[number])
+  const plain = await mount()
+  expect(await plain.find({ key: 'expand' })).toBeUndefined()
+  await plain.unmount()
 })
 
 test('a failed judgment says so in the row, apart from a turn with nothing to cue', async ($, on) => {
@@ -149,7 +156,7 @@ test('a press fills the name alone; the ledger says whether it was sent with not
 
     return { value: undefined }
   })
-  let row = [{ name: '事前验尸', listed: true, level: 'useful', here: 'y', adopted: false }]
+  let row = [{ name: '事前验尸', example: '对这份计划做一次事前验尸', listed: true, level: 'useful', here: 'y', adopted: false }]
   on('state.get', (_, e, next) => (e.key === 'cues' ? { value: { value: row, version: 1 } } : next(e)))
   on('state.set', (_, e, next) => {
     if (e.key !== 'cues') return next(e)
@@ -158,6 +165,12 @@ test('a press fills the name alone; the ledger says whether it was sent with not
     return { value: { isSet: true, version: 2 } }
   })
   on('clock.now', () => ({ value: 0 }))
+  const lines: (string | undefined)[] = []
+  on('ui.status', (_, e) => {
+    lines.push(e.text)
+
+    return { value: undefined }
+  })
   on('session.id', () => ({ value: 's1' }))
   on('ui.copy', () => ({ value: { isCopied: true } }))
   const filled: string[] = []
@@ -175,7 +188,9 @@ test('a press fills the name alone; the ledger says whether it was sent with not
   })
   await view.press({ key: '事前验尸' })
   await view.unmount()
-  expect(filled).toEqual(['用事前验尸'])
+  // The name alone in the box; the entry's call only as an example in the status line.
+  expect(filled).toEqual(['事前验尸'])
+  expect(lines).toContain('比如：对这份计划做一次事前验尸')
 
   const said = async (text: string) => {
     await $.prompt.submit({ text, origin: { kind: 'composer' }, wait: false })
@@ -183,6 +198,43 @@ test('a press fills the name alone; the ledger says whether it was sent with not
 
     return JSON.parse(lines[lines.length - 1] ?? '{}')
   }
-  expect(await said('用事前验尸')).toMatchObject({ event: 'said', adopted: ['事前验尸'], verbatim: true })
-  expect(await said('用事前验尸看看这次发布哪里会先坏')).toMatchObject({ event: 'said', verbatim: false })
+  expect(await said('事前验尸')).toMatchObject({ event: 'said', adopted: ['事前验尸'], verbatim: true })
+  expect(await said('对这份计划做一次事前验尸')).toMatchObject({ event: 'said', verbatim: true })
+  expect(await said('做个事前验尸，看看这次发布哪里会先坏')).toMatchObject({ event: 'said', verbatim: false })
+})
+
+test('the idea: a slogan in quotes, none of the last few, then who brought up the words lately', () => {
+  const first = idea('zh', [], 1, 2, 0)
+  expect(first.text).toBe('“自己想过，才算真学会” 近 30 天：自己想到 1 · 提示给的 2')
+  expect(first.recent).toEqual([0])
+  // The last three are skipped; the oldest drops out of the window.
+  expect(idea('zh', [0, 1, 2], 0, 0, 0)).toEqual({ text: '“替你想好的，学不会”', recent: [1, 2, 3] })
+  expect(idea('en', [], 0, 0, 0.99).text).toBe('“Nobody can think it for you.”')
+})
+
+test('typed unprompted again counts up; the older bare-time form reads as once', async ($, on) => {
+  const files: Record<string, string> = {
+    '/h/.config/cantrip/config.json': '{"dictionary":"/d.md","language":"zh"}',
+    '/d.md': '## 重新推导：第一性原理（First Principles）\n',
+    '/h/.config/cantrip/familiar.json': '{"第一性原理":"2026-12-01T00:00:00.000Z"}',
+  }
+  on('env.get', (_, e) => ({ value: e.name === 'HOME' ? '/h' : undefined }))
+  on('fs.read', (_, e) => {
+    const text = files[e.path]
+    if (text === undefined) throw new Error('missing')
+
+    return { value: text }
+  })
+  on('fs.write', (_, e) => {
+    files[e.path] = e.text
+
+    return { value: undefined }
+  })
+  on('clock.now', () => ({ value: Date.parse('2026-12-09T00:00:00Z') }))
+  on('session.id', () => ({ value: 's1' }))
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+
+  await $.prompt.submit({ text: '用第一性原理重推一遍', origin: { kind: 'composer' }, wait: false })
+
+  expect(JSON.parse(files['/h/.config/cantrip/familiar.json'] ?? '{}')).toEqual({ '第一性原理': { at: '2026-12-01T00:00:00.000Z', count: 2 } })
 })

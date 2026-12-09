@@ -84,8 +84,8 @@ test('cues are dictionary names with a band and its evidence, needed first; the 
   const reply = `\`\`\`json\n{"picks": [${pick('ICD 203')}, ${pick('第一性原理', '必要', '重推订单库的迁移')}, ${pick('不存在的词', '必要')}], "unlisted": null}\n\`\`\``
 
   expect(toCues(reply, entries, 3)).toEqual([
-    { name: '第一性原理', listed: true, level: 'needed', here: '重推订单库的迁移', trigger: '重新推导', core: '回到不可再分的事实重新推导' },
-    { name: 'ICD 203', listed: true, level: 'useful', here: '眼下这件事', trigger: '判断质量参考' },
+    { name: '第一性原理', example: '用第一性原理审视这个方案', listed: true, level: 'needed', here: '重推订单库的迁移', trigger: '重新推导', core: '回到不可再分的事实重新推导' },
+    { name: 'ICD 203', example: '参照 ICD 203 审查这份分析的判断质量', listed: true, level: 'useful', here: '眼下这件事', trigger: '判断质量参考' },
   ])
 })
 
@@ -138,7 +138,7 @@ test('an unlisted name the starter offers is a starter cue with its own call', a
   const reply = `{"picks": [], "unlisted": ${pick('事前验尸')}}`
 
   expect(toCues(reply, parseDictionary(MARKDOWN), 3, candidates)).toEqual([
-    { name: '事前验尸', listed: false, level: 'useful', here: '眼下这件事', trigger: '提前找失败', starter: true },
+    { name: '事前验尸', example: '用事前验尸检查这个计划', listed: false, level: 'useful', here: '眼下这件事', trigger: '提前找失败', starter: true },
   ])
 })
 

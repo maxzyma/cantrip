@@ -20,10 +20,10 @@ HERE = Path(__file__).resolve().parent
 # What the person types, and the row's own words, in each `language`.
 SAY = {
     'zh': {'task': '订单日报的测试挂了（tests/test_orders.py），帮我修好', 'done': '好，先这样',
-           'own': {'横展': '，看看别的日报有没有同样的日期问题', '': '看一下这次的改动'},
+           'own': {'横展': '一下：别的日报有没有同样的日期问题？', '': '：看一下这次的改动'},
            'brand': '锦囊', 'more': '展开', 'less': '收起', 'quiet': '这轮没有合适', 'pending': ('本轮结束后匹配', '匹配中')},
     'en': {'task': 'The orders report test is failing (tests/test_orders.py). Please fix it.', 'done': 'Good, that will do.',
-           'own': {'Premortem': 'before I ship this: what would break first?', '': 'on this change'},
+           'own': {'Premortem': ' this fix before I ship it: what would break first?', '': ': look at this change'},
            'brand': 'Cantrip', 'more': 'more', 'less': 'less', 'quiet': 'no cue fits', 'pending': ('matching after this turn', 'matching…')},
 }
 
