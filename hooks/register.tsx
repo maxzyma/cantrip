@@ -33,7 +33,7 @@ const TEXT = {
     more: 'more',
     less: 'less',
     setDictionaryPath: 'Set the cantrip dictionary path: ',
-    empty: { waiting: 'cues appear here after each turn', running: 'matching after this turn', matching: 'matching…', done: 'no cue fits this turn' },
+    empty: { waiting: 'cues appear here after each turn', running: 'matching after this turn', matching: 'matching…', done: 'no cue fits this turn', failed: 'judging failed this turn', old: 'cues need a newer Claude Code' },
     unreadable: 'dictionary not readable',
     setDictionary: 'set dictionary',
     notNow: 'not now',
@@ -45,8 +45,6 @@ const TEXT = {
     draft: 'the prompt holds a draft; send or clear it first',
     badConfig: 'config.json is not valid JSON; fix it first',
     notAdded: (name: string) => `could not add ${name} to the dictionary`,
-    notMatched: 'could not match this turn',
-    tooOld: 'cues need a newer Claude Code',
   },
   zh: {
     brand: '锦囊',
@@ -54,7 +52,7 @@ const TEXT = {
     more: '展开',
     less: '收起',
     setDictionaryPath: '设置锦囊词典路径：',
-    empty: { waiting: '回合结束后在这里提示魔法词', running: '本轮结束后匹配', matching: '匹配中…', done: '这轮没有合适的词' },
+    empty: { waiting: '回合结束后在这里提示魔法词', running: '本轮结束后匹配', matching: '匹配中…', done: '这轮没有合适的词', failed: '这一轮判断出错', old: '提示需要更新的 Claude Code' },
     unreadable: '词典文件读不到',
     setDictionary: '设置词典',
     notNow: '本次不提示',
@@ -66,8 +64,6 @@ const TEXT = {
     draft: '输入框里有草稿，先发送或清空',
     badConfig: 'config.json 不是合法的 JSON，先修好它',
     notAdded: (name: string) => `没能把${name}加入词典`,
-    notMatched: '这一轮没能匹配',
-    tooOld: '提示需要更新的 Claude Code',
   },
 } satisfies Record<Language, { empty: Record<Phase, string> } & Record<string, unknown>>
 const OURS = [TEXT.en.setDictionaryPath, TEXT.zh.setDictionaryPath]
@@ -133,9 +129,10 @@ async function suggest($: EngineInterface, answer: string) {
   if (markdown === undefined) return showSetup($, 'unreadable')
   await showSetup($, null)
 
-  const quiet = async (row: Record<string, unknown>) => {
+  // A failed call is said in the row itself, apart from a judgment that found nothing, and the next turn replaces it.
+  const quiet = async (row: Record<string, unknown>, end: Phase = 'done') => {
     await update($, cues, () => [])
-    await update($, phase, () => 'done' as const)
+    await update($, phase, () => end)
     await record($, ledger, row)
   }
   const entries = parseDictionary(markdown)
@@ -149,15 +146,11 @@ async function suggest($: EngineInterface, answer: string) {
     .then(() => $.model.fork({ prompt: matchPrompt(entries, answer, candidates, skipped, language), effort: 'low' }))
     .catch(() => undefined)
   if (reply === undefined) {
-    $.ui.status(TEXT[language].tooOld)
-
-    return quiet({ event: 'failed', reason: 'no-fork' })
+    return quiet({ event: 'failed', reason: 'no-fork' }, 'old')
   }
   // Every turn is recorded, so a quiet row can be told from a failed call.
   if (!reply.isAnswered) {
-    if (reply.reason !== 'nothing-to-fork') $.ui.status(TEXT[language].notMatched)
-
-    return quiet({ event: 'failed', reason: reply.reason })
+    return quiet({ event: 'failed', reason: reply.reason }, reply.reason === 'nothing-to-fork' ? 'done' : 'failed')
   }
   const picks = toCues(reply.text, entries, MAX_CUES, candidates)
   const { shown, held } = screen(picks, { familiar: Object.keys(await familiarNames($, familiar)), said: await read($, said), passed: skipped })
@@ -225,10 +218,7 @@ export const register: Register = on => {
     // After the dispatch resolves, so matching never holds the turn open. The config is read
     // each turn, so a path set during the session takes effect on the next answer.
     $.clock.after(0, () => {
-      void suggest($, e.answer).catch(async () => {
-        await update($, phase, () => 'done' as const)
-        $.ui.status(TEXT[(await loadConfig($)).language].notMatched)
-      })
+      void suggest($, e.answer).catch(() => update($, phase, () => 'failed' as const))
     })
 
     return result
@@ -390,7 +380,7 @@ export const register: Register = on => {
       <Box flexDirection="column" width={width}>
         <Box gap={GAP} width={width}>
           {brand}
-          {shown.length === 0 && <Text dimColor>{t.empty[now]}</Text>}
+          {shown.length === 0 && (now === 'failed' || now === 'old' ? <Text color="warning">{t.empty[now]}</Text> : <Text dimColor>{t.empty[now]}</Text>)}
           {!open && laid.map(({ cue, withTrigger }) => button(cue, withTrigger))}
           {busy && <Text dimColor>{t.empty.matching}</Text>}
           {/* settings at the right edge, as ponytail's controls: its place never moves with the cues. */}

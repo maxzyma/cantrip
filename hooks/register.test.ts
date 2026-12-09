@@ -84,3 +84,32 @@ test('more opens one row a cue with what the method does; less closes it; a row 
   expect(await wide.find({ key: 'expand' })).toBeUndefined()
   await wide.unmount()
 })
+
+test('a failed judgment says so in the row, apart from a turn with nothing to cue', async ($, on) => {
+  on('env.get', (_, e) => ({ value: e.name === 'HOME' ? '/h' : undefined }))
+  on('fs.read', (_, e) => {
+    if (e.path !== '/h/.config/cantrip/config.json') throw new Error('missing')
+
+    return { value: '{"dictionary":"/d.md","language":"zh"}' }
+  })
+  on('clock.now', () => ({ value: 0 }))
+  let now = 'failed'
+  on('state.get', (_, e, next) => (e.key === 'phase' ? { value: { value: now, version: 1 } } : next(e)))
+  const mount = () =>
+    $.ui.mount({
+      plugin: 'cantrip',
+      surface: 'terminal',
+      component: 'AbovePrompt',
+      props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 12, bodyColumns: 80, scroll: { offset: 0, bodyRows: 12 }, view: {} },
+    })
+
+  const failed = await mount()
+  expect(await failed.find({ type: 'Text', text: '这一轮判断出错' })).toBeDefined()
+  expect(await failed.find({ type: 'Text', text: '这轮没有合适的词' })).toBeUndefined()
+  await failed.unmount()
+
+  now = 'done'
+  const done = await mount()
+  expect(await done.find({ type: 'Text', text: '这轮没有合适的词' })).toBeDefined()
+  await done.unmount()
+})

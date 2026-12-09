@@ -29,7 +29,7 @@ export type Level = 'needed' | 'useful'
 export type Setup = 'unreadable'
 
 /** The row's place in the turn cycle: before any answer, a turn running, matching its answer, matched. */
-export type Phase = 'waiting' | 'running' | 'matching' | 'done'
+export type Phase = 'waiting' | 'running' | 'matching' | 'done' | 'failed' | 'old'
 
 declare module 'claude-code' {
   interface PluginState {
