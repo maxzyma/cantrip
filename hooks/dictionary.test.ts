@@ -167,3 +167,12 @@ test('only a name with no entry keeps the model\'s line on what the method does'
   expect(toCues(`{"picks": [], "unlisted": ${withCore('事前验尸')}}`, entries, 3)[0]?.core).toBe('模型写的一句')
   expect(toCues(`{"picks": [${withCore('第一性原理')}], "unlisted": null}`, entries, 3)[0]?.core).toBe('回到不可再分的事实重新推导')
 })
+
+test('an unlisted name carries the model\'s call as its example, only when it names the method and is short', async () => {
+  const entries = parseDictionary(MARKDOWN)
+  const withCall = (call: string) => `{"picks": [], "unlisted": {"name": "Premortem", "level": "有益", "here": "x", "call": "${call}"}}`
+  expect(toCues(withCall('Run a premortem on this plan'), entries, 3)[0]?.example).toBe('Run a premortem on this plan')
+  expect(toCues(withCall('Look at this plan'), entries, 3)[0]?.example).toBeUndefined()
+  expect(toCues(withCall('Premortem'), entries, 3)[0]?.example).toBeUndefined()
+  expect(toCues(withCall('Premortem ' + 'x'.repeat(100)), entries, 3)[0]?.example).toBeUndefined()
+})

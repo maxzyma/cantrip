@@ -18,6 +18,7 @@ export type Entry = {
  * the name, that line for a word the person has not yet typed unprompted, nothing for one they have.
  * `core`: one sentence on what the method does, drawn under a word not yet familiar once the row is opened:
  * the entry's own 方法内核, or the model's sentence for a name that has no entry.
+ * `example`: a call sentence shown after a press, to write from: the entry's 一句调用, or the model's for a name with no entry.
  * `starter`: unlisted, but in the starter dictionary, its source checked; adopting it adds the entry.
  * `adopted`: pressed this turn; the cue stays in the row, marked.
  */

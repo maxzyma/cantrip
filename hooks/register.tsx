@@ -56,7 +56,7 @@ const TEXT = {
       'Nobody can think it for you.',
     ],
     example: (call: string) => `e.g. “${call}”`,
-    writeOn: 'Now write what to use it on, and why',
+    does: (name: string, core: string) => `${name} means “${core}”`,
     mirror: (own: number, given: number) => ` 30d · yours ${own} · cued ${given}`,
   },
   zh: {
@@ -79,7 +79,7 @@ const TEXT = {
     notAdded: (name: string) => `没能把${name}加入词典`,
     ideas: ['自己想过，才算真学会', '方法是借的，想法得是自己的', '锦囊只点个名，主意你自己拿', '替你想好的，学不会', '想，还得自己想'],
     example: (call: string) => `比如“${call}”`,
-    writeOn: '接着写用在哪、为了什么',
+    does: (name: string, core: string) => `${name}做的是“${core}”`,
     mirror: (own: number, given: number) => ` 近 30 天自己想到 ${own} · 提示给的 ${given}`,
   },
 } satisfies Record<Language, { empty: Record<Phase, string> } & Record<string, unknown>>
@@ -233,7 +233,8 @@ async function suggest($: EngineInterface, answer: string) {
   await update($, phase, () => 'done' as const)
   await record($, ledger, {
     event: 'judged',
-    words: shown.map(c => ({ name: c.name, level: c.level, here: c.here, listed: c.listed })),
+    // The model's own call for a name with no entry, so a review can check it stays off the matter at hand.
+    words: shown.map(c => ({ name: c.name, level: c.level, here: c.here, listed: c.listed, ...(c.listed || c.starter || !c.example ? {} : { call: c.example }) })),
     held,
   })
 }
@@ -423,10 +424,10 @@ export const register: Register = on => {
       const config = await loadConfig($)
       // The name alone, no verb: how to call it, on what and why, is the person's to write. Never submitted.
       await $.prompt.fill({ text: cue.name, mode: 'insert' })
-      // Replaces the idea, which has had its moment once a cue is chosen: the entry's call as an example to write
-      // from, never typed in for them. The person's next prompt clears it.
+      // Replaces the idea, which has had its moment once a cue is chosen: an example call to write from, never typed
+      // in for them; with none, what the method does, so the person can still write it; else nothing. Their next prompt clears it.
       const tt = TEXT[config.language]
-      $.ui.status(cue.example ? tt.example(cue.example) : tt.writeOn)
+      $.ui.status(cue.example ? tt.example(cue.example) : cue.core ? tt.does(cue.name, cue.core) : undefined)
       await record($, config.ledger, { event: 'adopted', word: cue.name, listed: cue.listed, level: cue.level })
       const added = cue.starter ? await addFromStarter($, config, cue.name) : false
       // The row stays: the pressed cue is marked ✓, and an added starter word is now listed.

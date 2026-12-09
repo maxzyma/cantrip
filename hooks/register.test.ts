@@ -191,6 +191,18 @@ test('a press fills the name alone; the ledger says whether it was sent with not
   // The name alone in the box; the entry's call only as an example in the status line.
   expect(filled).toEqual(['事前验尸'])
   expect(lines).toContain('比如“对这份计划做一次事前验尸”')
+  // No example to show: what the method does, so the person can still write what to use it on.
+  row = [{ name: '对比案例', listed: false, level: 'useful', here: 'y', core: '把两个案例并排对照', adopted: false }] as unknown as typeof row
+  const bare = await $.ui.mount({
+    plugin: 'cantrip',
+    surface: 'terminal',
+    component: 'AbovePrompt',
+    props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 12, bodyColumns: 80, scroll: { offset: 0, bodyRows: 12 }, view: {} },
+  })
+  await bare.press({ key: '对比案例' })
+  await bare.unmount()
+  expect(lines).toContain('对比案例做的是“把两个案例并排对照”')
+  row = [{ name: '事前验尸', example: '对这份计划做一次事前验尸', listed: true, level: 'useful', here: 'y', adopted: true }]
 
   const said = async (text: string) => {
     await $.prompt.submit({ text, origin: { kind: 'composer' }, wait: false })

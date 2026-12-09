@@ -55,20 +55,25 @@ export function parseDictionary(markdown: string): Entry[] {
   return entries
 }
 
-type Pick = { name: string; level: Level; here: string; core?: string }
+type Pick = { name: string; level: Level; here: string; core?: string; call?: string }
+const MAX_CALL = 100
 type Picked = { picks?: unknown; unlisted?: unknown }
 const LEVELS: Record<string, Level> = { 必要: 'needed', 有益: 'useful', needed: 'needed', useful: 'useful' }
 
 /** A pick counts only with a band and its evidence: the line naming what the method gives for the matter at hand. */
 function asPick(value: unknown): Pick | undefined {
-  const v = value as { name?: unknown; level?: unknown; here?: unknown; core?: unknown } | null
+  const v = value as { name?: unknown; level?: unknown; here?: unknown; core?: unknown; call?: unknown } | null
   const level = typeof v?.level === 'string' ? LEVELS[v.level.trim()] : undefined
   if (typeof v?.name !== 'string' || !level || typeof v.here !== 'string' || !v.here.trim()) return undefined
 
   // The list shows `name｜heading`; the model sometimes copies the whole line back.
+  const name = (v.name.split('｜')[0] ?? '').trim()
   const core = typeof v.core === 'string' ? v.core.trim() : ''
+  // An example of how the name is called: it must name the method, and stay short enough to read as one sentence.
+  const said = typeof v.call === 'string' ? v.call.trim() : ''
+  const call = said.toLowerCase().includes(name.toLowerCase()) && said !== name && said.length <= MAX_CALL ? said : ''
 
-  return { name: (v.name.split('｜')[0] ?? '').trim(), level, here: v.here.trim(), ...(core ? { core } : {}) }
+  return { name, level, here: v.here.trim(), ...(core ? { core } : {}), ...(call ? { call } : {}) }
 }
 
 /**
@@ -113,7 +118,7 @@ export function toCues(reply: string, entries: Entry[], max: number, candidates:
     cues.push(
       starter
         ? { name: starter.name, example: exampleOf(starter), listed: false, level: offered.level, here: offered.here, trigger: starter.trigger, core: starter.core, starter: true }
-        : { name: offered.name, listed: false, level: offered.level, here: offered.here, core: offered.core },
+        : { name: offered.name, example: offered.call, listed: false, level: offered.level, here: offered.here, core: offered.core },
     )
     cues.sort(neededFirst)
   }

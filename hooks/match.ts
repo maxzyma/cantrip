@@ -20,8 +20,8 @@ export const RULES = `你在帮这位用户在合适的时刻想起合适的方�
 - 有益：用它会明显更好。
 只是沾边的不列。最多 ${MAX_CUES} 个，必要的在前。宁缺毋滥：用户只是确认、催促或闲聊时，通常一个都不该给。
 每个列出的方法写一句 here：不超过 16 个汉字（英文不超过 8 个词），说它用在眼下这件事上会得到什么，必须出现这件事里的具体对象，不解释方法本身。写不出具体对象就不要列。
-另外在 unlisted 里给出一个清单外的方法，同样给 level 和 here，再给一句 core：不超过 38 个汉字（英文不超过 150 个字符），说这个方法做什么动作，单看能懂，不提眼下这件事，它会和清单里的词并列出现，帮用户认识新词：尤其能补上清单没覆盖的问题时才给；先从“入门候选”里找，候选里没有时再给你确知的成熟方法；没有就给 null。它必须是有公认原词和出处的理论或方法名，不能是普通动作、自造说法或清单里已有词的同义词；拿不准就给 null。
-只输出 JSON：{"picks": [{"name": "清单里的名称，原样照抄", "level": "必要" 或 "有益", "here": "一句话"}, ...], "unlisted": {"name": "名称", "level": "必要" 或 "有益", "here": "一句话", "core": "一句话"} 或 null}`
+另外在 unlisted 里给出一个清单外的方法，同样给 level 和 here，再给一句 core：不超过 38 个汉字（英文不超过 150 个字符），说这个方法做什么动作，单看能懂，不提眼下这件事，它会和清单里的词并列出现，帮用户认识新词；再给一句 call：这个方法的一句调用，方法名加一个泛化的对象，读起来像用户会发出的一句话，比如“用事前验尸看看这个方案”，不超过 30 个汉字（英文不超过 100 个字符），必须含方法名，不写眼下这件事里的具体对象，它只作写法示范，用户会自己写用在哪、为了什么。这个方法尤其能补上清单没覆盖的问题时才给；先从“入门候选”里找，候选里没有时再给你确知的成熟方法；没有就给 null。它必须是有公认原词和出处的理论或方法名，不能是普通动作、自造说法或清单里已有词的同义词；拿不准就给 null。
+只输出 JSON：{"picks": [{"name": "清单里的名称，原样照抄", "level": "必要" 或 "有益", "here": "一句话"}, ...], "unlisted": {"name": "名称", "level": "必要" 或 "有益", "here": "一句话", "core": "一句话", "call": "一句话"} 或 null}`
 
 /** What follows the conversation in the fork: the rules, the answer just given, the dictionary, and what was passed over. */
 // The row's language is the person's setting, not a guess from the conversation: a Chinese prompt pulls a guess toward Chinese.
@@ -33,7 +33,7 @@ export function matchPrompt(entries: Entry[], answer: string, candidates: Entry[
   const skipped = passed.length > 0 ? `\n\n本会话已提示、用户没有采用：${passed.join('、')}` : ''
 
   // The fork replays the main thread's last request; the answer it produced is given here so it is never missing.
-  return `${RULES}\nhere、core 和清单外方法的名称，一律用${WRITE_IN[language]}写。\n\n助手刚给出的回答：\n${answer.slice(-MAX_TEXT_CHARS)}\n\n方法清单：\n${lines(entries)}${offered}${skipped}`
+  return `${RULES}\nhere、core、call 和清单外方法的名称，一律用${WRITE_IN[language]}写。\n\n助手刚给出的回答：\n${answer.slice(-MAX_TEXT_CHARS)}\n\n方法清单：\n${lines(entries)}${offered}${skipped}`
 }
 
 function clip(text: string, room: number): string {
