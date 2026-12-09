@@ -1,6 +1,6 @@
 {
   "name": "cantrip",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "description": "After each turn, cues the method names that fit the next one. Adopting a cue copies its name and fills its call sentence into the prompt; nothing is sent for you.",
   "author": { "name": "Mazy", "url": "https://github.com/maxzyma" },
   "types": "./types/index.d.ts"

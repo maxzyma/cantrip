@@ -113,3 +113,21 @@ test('a failed judgment says so in the row, apart from a turn with nothing to cu
   expect(await done.find({ type: 'Text', text: '这轮没有合适的词' })).toBeDefined()
   await done.unmount()
 })
+
+test('a sent prompt clears what a press left in the status line', async ($, on) => {
+  on('env.get', () => ({ value: undefined }))
+  on('fs.read', () => {
+    throw new Error('missing')
+  })
+  const lines: (string | undefined)[] = []
+  on('ui.status', (_, e) => {
+    lines.push(e.text)
+
+    return { value: undefined }
+  })
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+
+  await $.prompt.submit({ text: 'go on', origin: { kind: 'composer' }, wait: false })
+
+  expect(lines).toContain(undefined)
+})

@@ -189,6 +189,8 @@ async function heard($: EngineInterface, text: string) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
+    // The host keeps a plugin's status line across a reload; a line an earlier version left would never clear.
+    $.ui.status(undefined)
     const { dictionary } = await loadConfig($)
     const state: Setup | null = await $.fs.read(dictionary).then(() => null, () => 'unreadable' as const)
     await showSetup($, state)
@@ -199,6 +201,8 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     // The last cues stay, dimmed, until this turn's are matched. A failed update must not hold the prompt back.
     await update($, phase, () => 'running' as const).catch(() => undefined)
+    // What a press said in the status line answered that press; the next prompt ends it.
+    $.ui.status(undefined)
     // Only the person's own words: an agent's message or a notification says nothing of what they have in mind.
     const own = e.origin === undefined ? !e.isMeta : e.origin.kind === 'composer' || e.origin.kind === 'bridge'
     if (own && !e.command) await heard($, e.text).catch(() => undefined)
