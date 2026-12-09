@@ -45,6 +45,7 @@ const TEXT = {
     draft: 'the prompt holds a draft; send or clear it first',
     badConfig: 'config.json is not valid JSON; fix it first',
     notAdded: (name: string) => `could not add ${name} to the dictionary`,
+    use: (name: string) => `Use ${name} `,
   },
   zh: {
     brand: '锦囊',
@@ -64,6 +65,7 @@ const TEXT = {
     draft: '输入框里有草稿，先发送或清空',
     badConfig: 'config.json 不是合法的 JSON，先修好它',
     notAdded: (name: string) => `没能把${name}加入词典`,
+    use: (name: string) => `用${name}`,
   },
 } satisfies Record<Language, { empty: Record<Phase, string> } & Record<string, unknown>>
 const OURS = [TEXT.en.setDictionaryPath, TEXT.zh.setDictionaryPath]
@@ -168,7 +170,7 @@ async function suggest($: EngineInterface, answer: string) {
  * just show (typed unprompted: familiar from now on), and which shown cues were left untaken (passed over).
  */
 async function heard($: EngineInterface, text: string) {
-  const { dictionary, ledger, familiar } = await loadConfig($)
+  const { dictionary, ledger, familiar, language } = await loadConfig($)
   const markdown = await $.fs.read(dictionary).catch(() => '')
   const row = await read($, cues)
   const named = namesIn(text, parseDictionary(markdown).map(e => e.name))
@@ -177,7 +179,9 @@ async function heard($: EngineInterface, text: string) {
   if (named.length === 0) return
   const adopted = named.filter(name => row.some(c => c.name === name && c.adopted))
   const unprompted = named.filter(name => !row.some(c => c.name === name))
-  await record($, ledger, { event: 'said', words: named, adopted, unprompted })
+  // Sent as filled, with nothing of the person's own: the press stood in for their thinking. The review counts these.
+  const verbatim = adopted.some(name => text.trim() === TEXT[language].use(name).trim())
+  await record($, ledger, { event: 'said', words: named, adopted, unprompted, ...(adopted.length > 0 ? { verbatim } : {}) })
   const known = await familiarNames($, familiar)
   const fresh = unprompted.filter(name => !(name in known))
   if (fresh.length > 0) {
@@ -340,9 +344,9 @@ export const register: Register = on => {
     const stale = now === 'running' || now === 'matching'
     const adopt = async (cue: Cue, surface: typeof e.surface) => {
       await $.ui.copy({ text: cue.name, surface })
-      // Filled, never submitted: sending it stays the person's choice.
-      await $.prompt.fill({ text: cue.call, mode: 'insert' })
       const config = await loadConfig($)
+      // The name alone, never an object or a goal: what to use it on, and why, is the person's to write. Never submitted.
+      await $.prompt.fill({ text: TEXT[config.language].use(cue.name), mode: 'insert' })
       await record($, config.ledger, { event: 'adopted', word: cue.name, listed: cue.listed, level: cue.level })
       const added = cue.starter ? await addFromStarter($, config, cue.name) : false
       // The row stays: the pressed cue is marked ✓, and an added starter word is now listed.

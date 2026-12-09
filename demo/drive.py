@@ -1,7 +1,7 @@
 """Plays the demo in a real Claude Code session, as the person would, and checks its ledger.
 
 It lays out demo/project in <dir>/work, starts Claude Code there in a private tmux server, sends the
-first task, presses `more` and the top cue with mouse events, sends what the press filled, sends a
+first task, presses `more` and the top cue with mouse events, writes after the name it filled what to use it on, sends a
 plain confirmation, then runs check.py. The session holds this checkout of cantrip and no user settings,
 so none of the person's other plugins draw into the recording; auto mode answers its permission prompts. Claude Code asks once whether to trust a new folder; give a
 <dir> you have trusted before, or answer that question yourself in the pane (`tmux -S <dir>/tmux.sock attach`).
@@ -20,8 +20,10 @@ HERE = Path(__file__).resolve().parent
 # What the person types, and the row's own words, in each `language`.
 SAY = {
     'zh': {'task': '订单日报的测试挂了（tests/test_orders.py），帮我修好', 'done': '好，先这样',
+           'own': {'横展': '，看看别的日报有没有同样的日期问题', '': '看一下这次的改动'},
            'brand': '锦囊', 'more': '展开', 'less': '收起', 'quiet': '这轮没有合适', 'pending': ('本轮结束后匹配', '匹配中')},
     'en': {'task': 'The orders report test is failing (tests/test_orders.py). Please fix it.', 'done': 'Good, that will do.',
+           'own': {'Premortem': 'before I ship this: what would break first?', '': 'on this change'},
            'brand': 'Cantrip', 'more': 'more', 'less': 'less', 'quiet': 'no cue fits', 'pending': ('matching after this turn', 'matching…')},
 }
 
@@ -121,8 +123,14 @@ def main() -> int:
         wanted = [l for l in lines[row:] if prefer and prefer in l and any(m in l for m in '◆◇')]
         cue = wanted[0] if wanted else cue
         print('pressed:', cue.strip(), flush=True)
+        if not any(m in cue for m in '◆◇'):
+            raise SystemExit('no cue on the row:\n' + '\n'.join(lines[row - 2:]))
         mark = next(i for i, c in enumerate(cue) if c in '◆◇')
         pane.click(next(i for i, l in enumerate(lines) if l is cue) + 1, cells(cue[:mark]) + 3)
+        time.sleep(1)
+        pause()
+        # The press filled the name alone; what to use it on is the person's to write.
+        pane.tmux('send-keys', '-t', 'demo', '-l', next(v for k, v in say['own'].items() if k in cue))
         time.sleep(1)
         pause()
         print('\n'.join(pane.screen()[row - 1:]), flush=True)

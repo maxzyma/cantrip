@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Cue } from '../types'
 import { matchPrompt, namesIn, screen } from './match'
 
-const cue = (name: string, here: string): Cue => ({ name, call: name, listed: true, level: 'useful', here, trigger: '通用卡点' })
+const cue = (name: string, here: string): Cue => ({ name, listed: true, level: 'useful', here, trigger: '通用卡点' })
 const CUES = [cue('事前验尸', '预演周五窗口里回滚脚本会怎么失败'), cue('第一性原理', '重推订单库的迁移'), cue('红队演练', '挑战回滚预案')]
 
 test('a familiar word shows its name alone; any other carries the line on the matter at hand', () => {

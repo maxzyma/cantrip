@@ -1,6 +1,6 @@
 ---
 name: magic-words
-description: Background and rules for AI magic words (方法名, method names used to call a method in a prompt), the person's magic-word dictionary, and the cantrip (锦囊) config that points to it. Use when looking up, explaining, adding or revising a magic word or a dictionary entry, or when asked to show or change the cantrip (锦囊) config or set its dictionary path, how often the words are used, or to review the cues cantrip showed (复盘锦囊).
+description: Background and rules for AI magic words (方法名, method names used to call a method in a prompt), the person's magic-word dictionary, and the cantrip (锦囊) config that points to it. Use when looking up, explaining, adding or revising a magic word or a dictionary entry, or when asked to show or change the cantrip (锦囊) config or set its dictionary path, how often the words are used, or to review the cues cantrip showed (复盘锦囊). Not for carrying out a method the person calls by name ("用事前验尸看看…", "Use Premortem on…"): do the method on their matter directly, without opening the dictionary.
 ---
 
 # AI magic words
@@ -51,7 +51,7 @@ python3 <plugin>/stats/usage.py report   # scans first, then the table: calls, s
 python3 <plugin>/stats/usage.py check    # entries whose call sentence does not name the entry
 ```
 
-It reads the dictionary from the config and keeps its hits and read offsets in `usage/` beside config.json; sessions are only read. The first scan reads every session on the machine and can take minutes. A hit keeps the word, time, session and origin, never the prompt text. Report the table as it comes; a count says a word was used, not that using it helped. Run `check` after adding or revising an entry: an adopted cue fills in the call sentence, so a call that does not name its word teaches another phrase.
+It reads the dictionary from the config and keeps its hits and read offsets in `usage/` beside config.json; sessions are only read. The first scan reads every session on the machine and can take minutes. A hit keeps the word, time, session and origin, never the prompt text. Report the table as it comes; a count says a word was used, not that using it helped. Run `check` after adding or revising an entry: a call sentence that does not name its word teaches another phrase.
 
 ## Reviewing the cues
 
@@ -59,7 +59,7 @@ The ledger is the config's `ledger` path, plus one file per session in the folde
 
 - `judged`: one per turn. `words` are the cues drawn, each with its `level` and `here` (the line on the matter at hand); `held` names the words withheld and why (`said`: in the prompt just sent; `passed`: shown earlier and not taken). Empty `words` is a quiet turn.
 - `failed`: the call gave no judgment; `reason` says why.
-- `adopted`: a cue was pressed. `said`: dictionary words in a prompt the person sent; `unprompted` are those cantrip had not just shown.
+- `adopted`: a cue was pressed. `said`: dictionary words in a prompt the person sent; `unprompted` are those cantrip had not just shown; `verbatim`, present when a pressed word is in it, is true when the prompt was sent exactly as the press filled it, with nothing of the person's own. In a review, report how many adopted sends were verbatim: a high share means the row is standing in for their thinking.
 - `labelled`: the person's verdict on a judged row.
 
 When asked to review the cues, take about ten `judged` rows from the last week that have no `labelled` row, at least a third of them quiet turns. For each, show when it was, the cues with their lines or that the row was quiet, and enough of that turn for the person to recognise it (the session's transcript at that time, under `~/.claude/projects/`). Ask for one verdict per row, then append it to `labels.jsonl` in the ledger folder:
@@ -83,7 +83,7 @@ The heading reads `卡点：中文名（Original）`: the sticking point the met
 - **中文名称、母语原词与语种**: the name, the term in the language it originated in, that language, and whether it is a theory, method or practice principle. Habitual alternative names go on a line `**别名**：甲、乙`.
 - **方法内核**: one sentence on what action the method carries out, understood on its own, at most 38 Chinese characters (150 characters in English). Cantrip shows this sentence under a word the person has not used yet, so it holds only the action: a limit or condition is written into 常见误用, as the misuse it guards against.
 - **适用卡点** (`Sticking point` in English; optional): one sentence on what being stuck looks like, when the heading's short form is not enough. An older entry may carry both under 适用卡点与方法内核, sticking point first; when revising one, split it.
-- **一句调用**: the name plus a task. It is what cantrip fills into the prompt when the word is adopted, so it should read as a sentence the person would send.
+- **一句调用**: the name plus a task, as an example of how the person calls it. Cantrip never fills it in: a press fills the name alone, and what to use it on is the person's to write.
 - **执行标志** and **常见误用**: how to tell the method actually carried out from the term merely performed.
 - **来源与效果**: the checked source, models and cases where it was tried; with no evidence, say the effect is unverified.
 

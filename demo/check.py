@@ -21,6 +21,7 @@ def main() -> int:
         "a turn drew a cue": bool(cued),
         "a cue was pressed": any(r.get("event") == "adopted" for r in ledger),
         "the pressed word was sent": any(r.get("event") == "said" and r.get("adopted") for r in ledger),
+        "it was sent with the person's own words": any(r.get("event") == "said" and r.get("verbatim") is False for r in ledger),
         "the last turn stayed quiet": bool(judged) and not judged[-1].get("words"),
         "no call failed": not any(r.get("event") == "failed" for r in ledger),
     }

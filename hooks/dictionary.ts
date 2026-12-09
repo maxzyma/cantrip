@@ -100,15 +100,15 @@ export function toCues(reply: string, entries: Entry[], max: number, candidates:
     .flatMap(p => {
       const e = byName.get(p.name)
 
-      return e ? [{ name: e.name, call: e.call, listed: true, level: p.level, here: p.here, trigger: e.trigger, core: e.core }] : []
+      return e ? [{ name: e.name, listed: true, level: p.level, here: p.here, trigger: e.trigger, core: e.core }] : []
     })
 
   if (offered && max > 0) {
     const starter = candidates.find(e => e.name === offered.name)
     cues.push(
       starter
-        ? { name: starter.name, call: starter.call, listed: false, level: offered.level, here: offered.here, trigger: starter.trigger, core: starter.core, starter: true }
-        : { name: offered.name, call: offered.name, listed: false, level: offered.level, here: offered.here, core: offered.core },
+        ? { name: starter.name, listed: false, level: offered.level, here: offered.here, trigger: starter.trigger, core: starter.core, starter: true }
+        : { name: offered.name, listed: false, level: offered.level, here: offered.here, core: offered.core },
     )
     cues.sort(neededFirst)
   }
