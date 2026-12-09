@@ -55,9 +55,10 @@ const TEXT = {
       "What's thought for you won't stick.",
       'Nobody can think it for you.',
     ],
-    example: (call: string) => `e.g. “${call}”`,
-    does: (name: string, core: string) => `${name} means “${core}”`,
-    mirror: (own: number, given: number) => ` 30d · yours ${own} · cued ${given}`,
+    // Each status line opens with a label saying which kind of note it is: the idea, an example, or what a method does.
+    idea: 'Idea',
+    example: 'e.g.',
+    does: 'i.e.',
   },
   zh: {
     brand: '锦囊',
@@ -78,9 +79,9 @@ const TEXT = {
     badConfig: 'config.json 不是合法的 JSON，先修好它',
     notAdded: (name: string) => `没能把${name}加入词典`,
     ideas: ['自己想过，才算真学会', '方法是借的，想法得是自己的', '锦囊只点个名，主意你自己拿', '替你想好的，学不会', '想，还得自己想'],
-    example: (call: string) => `比如“${call}”`,
-    does: (name: string, core: string) => `${name}做的是“${core}”`,
-    mirror: (own: number, given: number) => ` 近 30 天自己想到 ${own} · 提示给的 ${given}`,
+    idea: '理念',
+    example: '比如',
+    does: '释义',
   },
 } satisfies Record<Language, { empty: Record<Phase, string> } & Record<string, unknown>>
 const OURS = [TEXT.en.setDictionaryPath, TEXT.zh.setDictionaryPath]
@@ -107,47 +108,27 @@ async function record($: EngineInterface, ledger: string, row: Record<string, un
   await $.fs.write(file, `${existing}${line}\n`)
 }
 
-const MONTH = 30 * 24 * 3600 * 1000
-type Origin = { at: number; own: boolean }
-
-/** Who brought up each dictionary word the person sent: themselves (`own`), or the row that showed it. Kept 30 days, across sessions. */
-async function remember($: EngineInterface, owns: boolean[]) {
-  if (owns.length === 0) return
-  const now = await $.clock.now()
-  const kept = ((await $.store.get('origins')) as Origin[] | undefined ?? []).filter(o => now - o.at < MONTH)
-  await $.store.set('origins', [...kept, ...owns.map(own => ({ at: now, own }))])
-}
-
-/** The mirror beside the idea: a count, not a verdict; the person reads it for themselves. */
-async function origins($: EngineInterface): Promise<{ own: number; given: number }> {
-  const now = await $.clock.now()
-  const kept = ((await $.store.get('origins')) as Origin[] | undefined ?? []).filter(o => now - o.at < MONTH)
-
-  return { own: kept.filter(o => o.own).length, given: kept.filter(o => !o.own).length }
-}
-
 // A slogan said again too soon goes unread.
 const RECENT = 3
 
-/** The idea once a session, the first time the row offers cues: a slogan in quotes, then who brought up the words lately. */
+/** The idea once a session, the first time the row offers cues: a slogan under its label. */
 export async function sayIdea($: EngineInterface, language: Language) {
   if (await read($, reminded)) return
   await update($, reminded, () => true)
   const recent = ((await $.store.get(`ideas.${language}`).catch(() => undefined)) as number[] | undefined) ?? []
-  const { own, given } = await origins($).catch(() => ({ own: 0, given: 0 }))
-  const said = idea(language, recent, own, given, Math.random())
+  const said = idea(language, recent, Math.random())
   await $.store.set(`ideas.${language}`, said.recent).catch(() => undefined)
   $.ui.status(said.text)
 }
 
-/** A slogan at random, none of the last few, in quotes so it reads apart from the count after it. */
-export function idea(language: Language, recent: number[], own: number, given: number, random: number) {
+/** A slogan at random, none of the last few. */
+export function idea(language: Language, recent: number[], random: number) {
   const ideas = TEXT[language].ideas
   const fresh = ideas.map((_, i) => i).filter(i => !recent.includes(i))
   const pick = fresh[Math.floor(random * fresh.length)] ?? 0
 
   return {
-    text: `“${ideas[pick]}”` + (own + given > 0 ? TEXT[language].mirror(own, given) : ''),
+    text: `${TEXT[language].idea} ${ideas[pick]}`,
     recent: [...recent, pick].slice(-RECENT),
   }
 }
@@ -256,8 +237,6 @@ async function heard($: EngineInterface, text: string) {
   // The name alone, or the example copied whole: nothing of the person's own. The review counts these.
   const verbatim = row.some(c => c.adopted && [c.name, c.example].includes(text.trim()))
   await record($, ledger, { event: 'said', words: named, adopted, unprompted, ...(adopted.length > 0 ? { verbatim } : {}) })
-  // The mirror is a count to read, never a step the prompt waits on.
-  await remember($, named.map(name => !row.some(c => c.name === name))).catch(() => undefined)
   if (unprompted.length > 0) {
     const known = await typedUnprompted($, familiar)
     const at = new Date(await $.clock.now()).toISOString()
@@ -427,7 +406,7 @@ export const register: Register = on => {
       // Replaces the idea, which has had its moment once a cue is chosen: an example call to write from, never typed
       // in for them; with none, what the method does, so the person can still write it; else nothing. Their next prompt clears it.
       const tt = TEXT[config.language]
-      $.ui.status(cue.example ? tt.example(cue.example) : cue.core ? tt.does(cue.name, cue.core) : undefined)
+      $.ui.status(cue.example ? `${tt.example} ${cue.example}` : cue.core ? `${tt.does} ${cue.core}` : undefined)
       await record($, config.ledger, { event: 'adopted', word: cue.name, listed: cue.listed, level: cue.level })
       const added = cue.starter ? await addFromStarter($, config, cue.name) : false
       // The row stays: the pressed cue is marked ✓, and an added starter word is now listed.

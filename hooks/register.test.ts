@@ -190,7 +190,7 @@ test('a press fills the name alone; the ledger says whether it was sent with not
   await view.unmount()
   // The name alone in the box; the entry's call only as an example in the status line.
   expect(filled).toEqual(['事前验尸'])
-  expect(lines).toContain('比如“对这份计划做一次事前验尸”')
+  expect(lines).toContain('比如 对这份计划做一次事前验尸')
   // No example to show: what the method does, so the person can still write what to use it on.
   row = [{ name: '对比案例', listed: false, level: 'useful', here: 'y', core: '把两个案例并排对照', adopted: false }] as unknown as typeof row
   const bare = await $.ui.mount({
@@ -201,7 +201,7 @@ test('a press fills the name alone; the ledger says whether it was sent with not
   })
   await bare.press({ key: '对比案例' })
   await bare.unmount()
-  expect(lines).toContain('对比案例做的是“把两个案例并排对照”')
+  expect(lines).toContain('释义 把两个案例并排对照')
   row = [{ name: '事前验尸', example: '对这份计划做一次事前验尸', listed: true, level: 'useful', here: 'y', adopted: true }]
 
   const said = async (text: string) => {
@@ -215,13 +215,13 @@ test('a press fills the name alone; the ledger says whether it was sent with not
   expect(await said('做个事前验尸，看看这次发布哪里会先坏')).toMatchObject({ event: 'said', verbatim: false })
 })
 
-test('the idea: a slogan in quotes, none of the last few, then who brought up the words lately', () => {
-  const first = idea('zh', [], 1, 2, 0)
-  expect(first.text).toBe('“自己想过，才算真学会” 近 30 天自己想到 1 · 提示给的 2')
+test('the idea: a slogan under its label, none of the last few', () => {
+  const first = idea('zh', [], 0)
+  expect(first.text).toBe('理念 自己想过，才算真学会')
   expect(first.recent).toEqual([0])
   // The last three are skipped; the oldest drops out of the window.
-  expect(idea('zh', [0, 1, 2], 0, 0, 0)).toEqual({ text: '“替你想好的，学不会”', recent: [1, 2, 3] })
-  expect(idea('en', [], 0, 0, 0.99).text).toBe('“Nobody can think it for you.”')
+  expect(idea('zh', [0, 1, 2], 0)).toEqual({ text: '理念 替你想好的，学不会', recent: [1, 2, 3] })
+  expect(idea('en', [], 0.99).text).toBe('Idea Nobody can think it for you.')
 })
 
 test('typed unprompted again counts up; the older bare-time form reads as once', async ($, on) => {
