@@ -4,6 +4,10 @@ A Claude Code mod, with a skill that Codex carries too, that helps you build a w
 
 The aim is the right method named at the right moment. Every turn's judgment, each adoption and each dictionary word you send are written to a ledger, so the cues can be checked afterwards; a name coming to you unprompted after a few cues is the longer-term gain.
 
+![A real session: a test is fixed, a cue is opened and pressed, its call is sent, then a quiet turn](demo/demo.en.gif)
+
+One real session at 80 columns, played by `demo/drive.py`; the working stretches run six times faster. A failing test is fixed, the row cues Premortem, `more` shows what it does, the press fills its call and it is sent, and a plain "that will do" leaves the row quiet. Which words are cued is the model's call on the run. [Chinese row](demo/demo.zh.gif).
+
 ## Names
 
 - **Cantrip**: in tabletop role-playing games, a minor spell cast at will with no preparation, because "repeated practice has fixed the spell in the caster's mind" (D&D SRD 5.1, Spellcasting).
@@ -117,7 +121,7 @@ Before a release that changes the row or the judgment, run the end-to-end check 
 python3 demo/drive.py <dir>
 ```
 
-It plays one session in a real Claude Code, holding this checkout of cantrip and none of your other settings or plugins: a failing test in `demo/project` is fixed, the row is opened with `more`, the top cue is pressed and what it filled is sent, then a plain confirmation is sent. It then reads that session's ledger and checks that a turn was judged, a cue was drawn, pressed and sent, the last turn stayed quiet and no call failed. It needs `tmux`, spends a few model turns, and which words are cued is the model's call on that run, so one pass is evidence, not proof. Claude Code asks once whether to trust a new folder: give a `<dir>` you have trusted before, or answer it in the pane (`tmux -S <dir>/tmux.sock attach`). `--width` sets the terminal's columns (80 by default). `demo/setup.sh` lays the same session out for you to play by hand; `demo/check.py <dir>` checks it afterwards.
+It plays one session in a real Claude Code, holding this checkout of cantrip and none of your other settings or plugins: a failing test in `demo/project` is fixed, the row is opened with `more`, the top cue is pressed and what it filled is sent, then a plain confirmation is sent. It then reads that session's ledger and checks that a turn was judged, a cue was drawn, pressed and sent, the last turn stayed quiet and no call failed. It needs `tmux`, spends a few model turns, and which words are cued is the model's call on that run, so one pass is evidence, not proof. Claude Code asks once whether to trust a new folder: give a `<dir>` you have trusted before, or answer it in the pane (`tmux -S <dir>/tmux.sock attach`). `--width` sets the terminal's columns (80 by default). The recordings above came from `--record <file.cast>` (with `--language` and `--press <name>`), then `python3 demo/trim.py <file.cast> <trimmed.cast>` and [agg](https://github.com/asciinema/agg). `demo/setup.sh` lays the same session out for you to play by hand; `demo/check.py <dir>` checks it afterwards.
 
 ## License
 

@@ -146,7 +146,7 @@ async function suggest($: EngineInterface, answer: string) {
   // The judgment needs the whole conversation, which only the session's own fork has. It always resolves, so a
   // rejection is a build without it: no cue, and the row says why.
   const reply = await Promise.resolve()
-    .then(() => $.model.fork({ prompt: matchPrompt(entries, answer, candidates, skipped), effort: 'low' }))
+    .then(() => $.model.fork({ prompt: matchPrompt(entries, answer, candidates, skipped, language), effort: 'low' }))
     .catch(() => undefined)
   if (reply === undefined) {
     $.ui.status(TEXT[language].tooOld)
