@@ -111,6 +111,14 @@ claude plugin test .
 python3 stats/test_usage.py
 ```
 
+Before a release that changes the row or the judgment, run the end-to-end check as well:
+
+```
+python3 demo/drive.py <dir>
+```
+
+It plays one session in a real Claude Code, holding this checkout of cantrip and none of your other settings or plugins: a failing test in `demo/project` is fixed, the row is opened with `more`, the top cue is pressed and what it filled is sent, then a plain confirmation is sent. It then reads that session's ledger and checks that a turn was judged, a cue was drawn, pressed and sent, the last turn stayed quiet and no call failed. It needs `tmux`, spends a few model turns, and which words are cued is the model's call on that run, so one pass is evidence, not proof. Claude Code asks once whether to trust a new folder: give a `<dir>` you have trusted before, or answer it in the pane (`tmux -S <dir>/tmux.sock attach`). `--width` sets the terminal's columns (80 by default). `demo/setup.sh` lays the same session out for you to play by hand; `demo/check.py <dir>` checks it afterwards.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

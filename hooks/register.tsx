@@ -407,7 +407,12 @@ export const register: Register = on => {
                 {cue.trigger !== undefined && <Text dimColor wrap="truncate-end">{cue.here}</Text>}
               </Box>
               {/* What the method does, in the entry's own sentence (the model's for a ? name): a name not yet known says nothing by itself. */}
-              {cue.trigger !== undefined && cue.core && <Text dimColor>{`  ${cue.core}`}</Text>}
+              {cue.trigger !== undefined && cue.core && (
+                // Indented by the Box, not by spaces: a sentence that wraps keeps its indent instead of breaking at them.
+                <Box paddingLeft={2}>
+                  <Text dimColor>{cue.core}</Text>
+                </Box>
+              )}
             </Box>
           ))}
       </Box>

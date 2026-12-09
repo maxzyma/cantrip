@@ -33,4 +33,4 @@ Codex loads `hooks/hooks.json` from a plugin by default and rejects the `modules
 
 ## Releasing
 
-Every change in behavior bumps the version in both `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`: a plugin update pulls new code only when the version changes. Run the checks in the README's Development section first.
+Every change in behavior bumps the version in both `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`: a plugin update pulls new code only when the version changes. Run the checks in the README's Development section first, the end-to-end run included when the change touches the row or the judgment.
