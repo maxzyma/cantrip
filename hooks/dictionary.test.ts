@@ -84,7 +84,7 @@ test('cues are dictionary names with a band and its evidence, needed first; the 
   const reply = `\`\`\`json\n{"picks": [${pick('ICD 203')}, ${pick('第一性原理', '必要', '重推订单库的迁移')}, ${pick('不存在的词', '必要')}], "unlisted": null}\n\`\`\``
 
   expect(toCues(reply, entries, 3)).toEqual([
-    { name: '第一性原理', call: '用第一性原理审视这个方案', listed: true, level: 'needed', here: '重推订单库的迁移', trigger: '重新推导' },
+    { name: '第一性原理', call: '用第一性原理审视这个方案', listed: true, level: 'needed', here: '重推订单库的迁移', trigger: '重新推导', core: '回到不可再分的事实重新推导' },
     { name: 'ICD 203', call: '参照 ICD 203 审查这份分析的判断质量', listed: true, level: 'useful', here: '眼下这件事', trigger: '判断质量参考' },
   ])
 })
@@ -151,4 +151,19 @@ test('a starter section goes in before the template, else at the end', async () 
   expect(added.indexOf('## 甲')).toBeLessThan(added.indexOf('事前验尸'))
   expect(withSection('## 甲\n', section)).toBe(`## 甲\n\n${section}\n`)
   expect(sectionOf(STARTER, '不存在')).toBeUndefined()
+})
+
+test('core is the sentence that says what the method does, after the sticking point when the label carries one', async () => {
+  const core = (line: string) => parseDictionary(`## 卡点：词（Word）\n\n- ${line}\n`)[0]?.core
+  expect(core('**方法内核**：假设计划已经失败，倒推可能原因。它不是预测。')).toBe('假设计划已经失败，倒推可能原因')
+  expect(core('**适用卡点与方法内核**：读者找不到回答。把主要判断放在开头。背景放后面。')).toBe('把主要判断放在开头')
+  expect(core('**适用卡点与方法内核**：只有卡点。')).toBeUndefined()
+  expect(core('**Core**: Cut the case down to v1.2 only. Then stop.')).toBe('Cut the case down to v1.2 only')
+})
+
+test('only a name with no entry keeps the model\'s line on what the method does', async () => {
+  const entries = parseDictionary(MARKDOWN)
+  const withCore = (name: string) => `{"name": "${name}", "level": "有益", "here": "眼下这件事", "core": "模型写的一句"}`
+  expect(toCues(`{"picks": [], "unlisted": ${withCore('事前验尸')}}`, entries, 3)[0]?.core).toBe('模型写的一句')
+  expect(toCues(`{"picks": [${withCore('第一性原理')}], "unlisted": null}`, entries, 3)[0]?.core).toBe('回到不可再分的事实重新推导')
 })

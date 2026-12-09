@@ -78,10 +78,11 @@ The labels are the only view of missed cues, and what they suggest for the judgi
 
 ## An entry
 
-The heading reads `卡点：中文名（Original）`: the sticking point the method helps with, then its Chinese name, then the original term. An entry written in English reads `Sticking point: Name (Other term)`, with `: ` as the separator and the labels `Call`, `Core` and `Aliases` (`- **Aliases**: A, B`) in place of 一句调用, 方法内核 and 别名; one dictionary may hold both kinds, and an entry is written in the language the person will call it in, never translated for them. The body carries:
+The heading reads `卡点：中文名（Original）`: the sticking point the method helps with, then its Chinese name, then the original term. An entry written in English reads `Sticking point: Name (Other term)`, with `: ` as the separator and the labels `Call`, `Core`, `Sticking point` and `Aliases` (`- **Aliases**: A, B`) in place of 一句调用, 方法内核, 适用卡点 and 别名; one dictionary may hold both kinds, and an entry is written in the language the person will call it in, never translated for them. The body carries:
 
 - **中文名称、母语原词与语种**: the name, the term in the language it originated in, that language, and whether it is a theory, method or practice principle. Habitual alternative names go on a line `**别名**：甲、乙`.
-- **方法内核**: what action it helps complete.
+- **方法内核**: one sentence on what action the method carries out, understood on its own, at most 38 Chinese characters (150 characters in English). Cantrip shows this sentence under a word the person has not used yet, so it holds only the action: a limit or condition is written into 常见误用, as the misuse it guards against.
+- **适用卡点** (`Sticking point` in English; optional): one sentence on what being stuck looks like, when the heading's short form is not enough. An older entry may carry both under 适用卡点与方法内核, sticking point first; when revising one, split it.
 - **一句调用**: the name plus a task. It is what cantrip fills into the prompt when the word is adopted, so it should read as a sentence the person would send.
 - **执行标志** and **常见误用**: how to tell the method actually carried out from the term merely performed.
 - **来源与效果**: the checked source, models and cases where it was tried; with no evidence, say the effect is unverified.

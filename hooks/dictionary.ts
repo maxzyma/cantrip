@@ -4,7 +4,10 @@ const SECTION = /^## (.+)\n([\s\S]*?)(?=^## |(?![\s\S]))/gm
 // Each entry is read on its own, so one dictionary may mix entries written in Chinese and in English:
 // every label and separator has both forms. stats/usage.py reads the same layout; change them together.
 const CALL = /\*\*(?:一句调用|辅助调用示例|Call|Call example)\*\*[：:]\s*(.+)/
-const CORE = /\*\*(?:方法内核|Core)\*\*[：:]\s*(.+)/
+// An entry written before 适用卡点 had its own line opens 适用卡点与方法内核 with the sticking point; the method is its second sentence.
+const CORE = /\*\*(适用卡点与)?(?:方法内核|Core)\*\*[：:]\s*(.+)/
+// shortcut: a sentence ends at 。 or at a period before a space, so "e.g. x" ends one early; fine for one dim line.
+const SENTENCE = /.+?(?:。|\.(?=\s|$)|$)/g
 // Between the sticking point and the name: `：`, or `: ` (a colon inside a name has no space after it).
 const AFTER_TRIGGER = /：|:\s/
 const TEMPLATE = /模板|template/i
@@ -27,6 +30,13 @@ function line(pattern: RegExp, body: string): string | undefined {
   return pattern.exec(body)?.[1]?.trim().replace(/[。.]$/, '') || undefined
 }
 
+/** The one sentence of the entry that says what the method does. */
+function coreOf(body: string): string | undefined {
+  const [, afterTrigger, text = ''] = CORE.exec(body) ?? []
+
+  return (text.match(SENTENCE) ?? [])[afterTrigger ? 1 : 0]?.trim().replace(/[。.]$/, '') || undefined
+}
+
 export function parseDictionary(markdown: string): Entry[] {
   const entries: Entry[] = []
   for (const [, heading = '', body = ''] of markdown.matchAll(SECTION)) {
@@ -37,7 +47,7 @@ export function parseDictionary(markdown: string): Entry[] {
       heading: heading.trim(),
       name,
       trigger: triggerOf(heading),
-      core: line(CORE, body),
+      core: coreOf(body),
       call: line(CALL, body) ?? name,
     })
   }
@@ -45,18 +55,20 @@ export function parseDictionary(markdown: string): Entry[] {
   return entries
 }
 
-type Pick = { name: string; level: Level; here: string }
+type Pick = { name: string; level: Level; here: string; core?: string }
 type Picked = { picks?: unknown; unlisted?: unknown }
 const LEVELS: Record<string, Level> = { 必要: 'needed', 有益: 'useful', needed: 'needed', useful: 'useful' }
 
 /** A pick counts only with a band and its evidence: the line naming what the method gives for the matter at hand. */
 function asPick(value: unknown): Pick | undefined {
-  const v = value as { name?: unknown; level?: unknown; here?: unknown } | null
+  const v = value as { name?: unknown; level?: unknown; here?: unknown; core?: unknown } | null
   const level = typeof v?.level === 'string' ? LEVELS[v.level.trim()] : undefined
   if (typeof v?.name !== 'string' || !level || typeof v.here !== 'string' || !v.here.trim()) return undefined
 
   // The list shows `name｜heading`; the model sometimes copies the whole line back.
-  return { name: (v.name.split('｜')[0] ?? '').trim(), level, here: v.here.trim() }
+  const core = typeof v.core === 'string' ? v.core.trim() : ''
+
+  return { name: (v.name.split('｜')[0] ?? '').trim(), level, here: v.here.trim(), ...(core ? { core } : {}) }
 }
 
 /**
@@ -88,15 +100,15 @@ export function toCues(reply: string, entries: Entry[], max: number, candidates:
     .flatMap(p => {
       const e = byName.get(p.name)
 
-      return e ? [{ name: e.name, call: e.call, listed: true, level: p.level, here: p.here, trigger: e.trigger }] : []
+      return e ? [{ name: e.name, call: e.call, listed: true, level: p.level, here: p.here, trigger: e.trigger, core: e.core }] : []
     })
 
   if (offered && max > 0) {
     const starter = candidates.find(e => e.name === offered.name)
     cues.push(
       starter
-        ? { name: starter.name, call: starter.call, listed: false, level: offered.level, here: offered.here, trigger: starter.trigger, starter: true }
-        : { name: offered.name, call: offered.name, listed: false, level: offered.level, here: offered.here },
+        ? { name: starter.name, call: starter.call, listed: false, level: offered.level, here: offered.here, trigger: starter.trigger, core: starter.core, starter: true }
+        : { name: offered.name, call: offered.name, listed: false, level: offered.level, here: offered.here, core: offered.core },
     )
     cues.sort(neededFirst)
   }

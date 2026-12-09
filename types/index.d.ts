@@ -16,10 +16,12 @@ export type Entry = {
  * `level`: the model's band, `needed` (the next step likely goes wrong without it) or `useful` (clearly better with it).
  * `here`: the model's line on what the method gives for the matter at hand; `trigger` is what the row draws before
  * the name, that line for a word the person has not yet typed unprompted, nothing for one they have.
+ * `core`: one sentence on what the method does, drawn under a word not yet familiar once the row is opened:
+ * the entry's own 方法内核, or the model's sentence for a name that has no entry.
  * `starter`: unlisted, but in the starter dictionary, its source checked; adopting it adds the entry.
  * `adopted`: pressed this turn; the cue stays in the row, marked.
  */
-export type Cue = { name: string; call: string; listed: boolean; level: Level; here: string; trigger?: string; starter?: boolean; adopted?: boolean }
+export type Cue = { name: string; call: string; listed: boolean; level: Level; here: string; trigger?: string; core?: string; starter?: boolean; adopted?: boolean }
 
 export type Level = 'needed' | 'useful'
 
@@ -31,6 +33,6 @@ export type Phase = 'waiting' | 'running' | 'matching' | 'done'
 
 declare module 'claude-code' {
   interface PluginState {
-    cantrip: { cues: Cue[]; setup: Setup | null; dismissed: boolean; phase: Phase; passed: string[]; said: string[]; settingsOpen: 'auto' | 'zh' | 'en' | false }
+    cantrip: { cues: Cue[]; setup: Setup | null; dismissed: boolean; phase: Phase; passed: string[]; said: string[]; expanded: boolean; settingsOpen: 'auto' | 'zh' | 'en' | false }
   }
 }

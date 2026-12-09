@@ -36,6 +36,11 @@ function width({ cue, withTrigger }: Shown): number {
   return cells(`${lead(cue).text} `) + trigger + cells(cue.name) + cells(marker(cue)?.text ?? '')
 }
 
+/** Whether the one-line row leaves something out: a cue, a line before a name, or the end of a line. */
+export function cut(cues: Cue[], laid: Shown[]): boolean {
+  return laid.length < cues.length || laid.some(({ cue, withTrigger }) => cue.trigger !== undefined && (!withTrigger || cue.trigger !== cue.here))
+}
+
 /**
  * The cues that fit in `room` cells, each costing its width plus `gap`. Gives way in order:
  * sticking points go first, the lowest-ranked cue's first; then the lowest-ranked cues; one always stays.

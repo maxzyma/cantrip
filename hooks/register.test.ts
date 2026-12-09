@@ -45,3 +45,42 @@ test('a sent prompt records the dictionary words in it; one cantrip had not show
   })
   expect(Object.keys(JSON.parse(files['/h/.config/cantrip/familiar.json'] ?? '{}'))).toEqual(['第一性原理'])
 })
+
+test('more opens one row a cue with what the method does; less closes it; a row that hides nothing offers neither', async ($, on) => {
+  on('env.get', (_, e) => ({ value: e.name === 'HOME' ? '/h' : undefined }))
+  on('fs.read', (_, e) => {
+    if (e.path !== '/h/.config/cantrip/config.json') throw new Error('missing')
+
+    return { value: '{"dictionary":"/d.md","language":"zh"}' }
+  })
+  on('clock.now', () => ({ value: 0 }))
+  const row = [
+    { name: '事前验尸', call: 'x', listed: true, level: 'needed', here: '这份发布计划的回滚路径还没人查过', trigger: '这份发布计划的回滚路径还没人查过', core: '假设计划已经失败，倒推可能原因' },
+    { name: '第一性原理', call: 'y', listed: true, level: 'useful', here: '重推订单库的迁移', core: '从基本前提推导结论' },
+  ]
+  let columns = 40
+  const mount = () =>
+    $.ui.mount({
+      plugin: 'cantrip',
+      surface: 'terminal',
+      component: 'AbovePrompt',
+      props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 12, bodyColumns: columns, scroll: { offset: 0, bodyRows: 12 }, view: {} },
+    })
+  on('state.get', (_, e, next) => (e.key === 'cues' ? { value: { value: row, version: 1 } } : next(e)))
+
+  const narrow = await mount()
+  expect(await narrow.find({ type: 'Text', text: /假设计划已经失败/ })).toBeUndefined()
+  await narrow.press({ key: 'expand' })
+  expect(await narrow.find({ type: 'Text', text: /假设计划已经失败/ })).toBeDefined()
+  // A word typed unprompted (no line before its name) still shows its name alone.
+  expect(await narrow.find({ type: 'Text', text: /从基本前提/ })).toBeUndefined()
+  expect((await narrow.find({ key: 'expand' }))?.text).toBe('收起')
+  await narrow.press({ key: 'expand' })
+  expect(await narrow.find({ type: 'Text', text: /假设计划已经失败/ })).toBeUndefined()
+  await narrow.unmount()
+
+  columns = 200
+  const wide = await mount()
+  expect(await wide.find({ key: 'expand' })).toBeUndefined()
+  await wide.unmount()
+})

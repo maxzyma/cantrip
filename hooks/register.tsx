@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Cue, Phase, Setup } from '../types'
 import { candidatesOf, parseDictionary, sectionOf, toCues, withSection } from './dictionary'
 import { configFile, languageChoice, ledgerFile, loadConfig, withLanguage, type Config, type Language, type LanguageChoice } from './config'
-import { cells, fit, lead, marker } from './layout'
+import { cells, cut, fit, lead, marker } from './layout'
 import { MAX_CUES, matchPrompt, namesIn, screen } from './match'
 
 const cues = atom({ plugin: 'cantrip', key: 'cues' } as const, [] as Cue[])
@@ -19,6 +19,8 @@ const dismissed = atom({ plugin: 'cantrip', key: 'dismissed' } as const, false)
 const passed = atom({ plugin: 'cantrip', key: 'passed' } as const, [] as string[])
 // Dictionary words in the person's last prompt: they have it in mind, so it is not cued back at them.
 const said = atom({ plugin: 'cantrip', key: 'said' } as const, [] as string[])
+// One cue a row with its whole line, as ponytail's Details: opened by a press when the single row left something out.
+const expanded = atom({ plugin: 'cantrip', key: 'expanded' } as const, false)
 const settingsOpen = atom({ plugin: 'cantrip', key: 'settingsOpen' } as const, false as LanguageChoice | false)
 
 // A path cannot be picked from buttons, so it is typed: this is filled into the prompt, never sent, and the
@@ -28,6 +30,8 @@ const TEXT = {
   en: {
     brand: 'Cantrip',
     settings: 'settings',
+    more: 'more',
+    less: 'less',
     setDictionaryPath: 'Set the cantrip dictionary path: ',
     empty: { waiting: 'cues appear here after each turn', running: 'matching after this turn', matching: 'matching…', done: 'no cue fits this turn' },
     unreadable: 'dictionary not readable',
@@ -47,6 +51,8 @@ const TEXT = {
   zh: {
     brand: '锦囊',
     settings: '设置',
+    more: '展开',
+    less: '收起',
     setDictionaryPath: '设置锦囊词典路径：',
     empty: { waiting: '回合结束后在这里提示魔法词', running: '本轮结束后匹配', matching: '匹配中…', done: '这轮没有合适的词' },
     unreadable: '词典文件读不到',
@@ -356,29 +362,54 @@ export const register: Register = on => {
     const busy = shown.length > 0 && now === 'matching'
     const fixed = cells(`✦ ${t.brand}`) + cells(t.settings) + GAP + (busy ? cells(t.empty.matching) + GAP : 0)
     const room = width === undefined ? undefined : width - fixed
+    const button = (cue: Cue, withTrigger: boolean) => (
+      <Button
+        key={cue.name}
+        plain
+        dimColor={stale}
+        hover={{ scope: `cantrip:${cue.name}`, underline: true }}
+        onPress={press => void adopt(cue, press.surface)}
+      >
+        <Text color={lead(cue).color}>{lead(cue).text} </Text>
+        {withTrigger ? <Text dimColor>{cue.trigger} → </Text> : ''}
+        {cue.name}
+        {marker(cue) && <Text bold color={marker(cue)?.color}>{marker(cue)?.text}</Text>}
+      </Button>
+    )
+    const open = (await read($, expanded)) && shown.length > 0
+    const toggle = (label: string) => (
+      <Button key="expand" plain dimColor onPress={() => void update($, expanded, x => !x)}>
+        {label}
+      </Button>
+    )
+    // The press that opens the rows is offered only when the row leaves something out, and then takes its own room.
+    const whole = fit(shown, room, GAP)
+    const laid = cut(shown, whole) && room !== undefined ? fit(shown, room - cells(t.more) - GAP, GAP) : whole
 
     return stack(
-      <Box gap={GAP} width={width}>
-        {brand}
-        {shown.length === 0 && <Text dimColor>{t.empty[now]}</Text>}
-        {fit(shown, room, GAP).map(({ cue, withTrigger }) => (
-          <Button
-            key={cue.name}
-            plain
-            dimColor={stale}
-            hover={{ scope: `cantrip:${cue.name}`, underline: true }}
-            onPress={press => void adopt(cue, press.surface)}
-          >
-            <Text color={lead(cue).color}>{lead(cue).text} </Text>
-            {withTrigger ? <Text dimColor>{cue.trigger} → </Text> : ''}
-            {cue.name}
-            {marker(cue) && <Text bold color={marker(cue)?.color}>{marker(cue)?.text}</Text>}
-          </Button>
-        ))}
-        {busy && <Text dimColor>{t.empty.matching}</Text>}
-        {/* settings at the right edge, as ponytail's controls: its place never moves with the cues. */}
-        <Box flexGrow={1} />
-        {settings}
+      <Box flexDirection="column" width={width}>
+        <Box gap={GAP} width={width}>
+          {brand}
+          {shown.length === 0 && <Text dimColor>{t.empty[now]}</Text>}
+          {!open && laid.map(({ cue, withTrigger }) => button(cue, withTrigger))}
+          {busy && <Text dimColor>{t.empty.matching}</Text>}
+          {/* settings at the right edge, as ponytail's controls: its place never moves with the cues. */}
+          <Box flexGrow={1} />
+          {open ? toggle(t.less) : cut(shown, whole) && toggle(t.more)}
+          {settings}
+        </Box>
+        {open &&
+          shown.map(cue => (
+            <Box key={cue.name} flexDirection="column">
+              <Box gap={2}>
+                {button(cue, false)}
+                {/* The same line the row draws before the name, here whole; a word typed unprompted still needs none. */}
+                {cue.trigger !== undefined && <Text dimColor wrap="truncate-end">{cue.here}</Text>}
+              </Box>
+              {/* What the method does, in the entry's own sentence (the model's for a ? name): a name not yet known says nothing by itself. */}
+              {cue.trigger !== undefined && cue.core && <Text dimColor>{`  ${cue.core}`}</Text>}
+            </Box>
+          ))}
       </Box>
     )
   })

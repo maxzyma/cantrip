@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { cells, fit, lead, marker } from './layout'
+import { cells, cut, fit, lead, marker } from './layout'
 
 const cue = (name: string, trigger: string) => ({ name, trigger, level: 'useful' as const, here: trigger, call: name, listed: true })
 // Best first, as toCues gives them.
@@ -28,4 +28,14 @@ test('sticking points give way first, lowest-ranked first; then cues; one always
   expect(triggers(50)).toEqual(['-最小可复现实例', '-事前验尸', '-反事实推理'])
   expect(triggers(40)).toEqual(['-最小可复现实例', '-事前验尸'])
   expect(triggers(1)).toEqual(['-最小可复现实例'])
+})
+
+test('cut: a dropped cue, a dropped line or a clipped line; a familiar word hides nothing', async () => {
+  expect(cut(CUES, fit(CUES, 90, 3))).toBe(false)
+  expect(cut(CUES, fit(CUES, 89, 3))).toBe(true)
+  expect(cut(CUES, fit(CUES, 40, 3))).toBe(true)
+  const clipped = [{ ...CUES[0]!, trigger: '缩小排查…' }]
+  expect(cut(clipped, fit(clipped, undefined, 3))).toBe(true)
+  const familiar = [{ ...CUES[0]!, trigger: undefined }]
+  expect(cut(familiar, fit(familiar, 1, 3))).toBe(false)
 })

@@ -19,8 +19,8 @@ export const RULES = `你在帮这位用户在合适的时刻想起合适的方�
 - 有益：用它会明显更好。
 只是沾边的不列。最多 ${MAX_CUES} 个，必要的在前。宁缺毋滥：用户只是确认、催促或闲聊时，通常一个都不该给。
 每个列出的方法写一句 here：不超过 16 个汉字（英文不超过 8 个词），说它用在眼下这件事上会得到什么，必须出现这件事里的具体对象，不解释方法本身，用用户说话的语言。写不出具体对象就不要列。
-另外在 unlisted 里给出一个清单外的方法，名称用用户说话的语言，同样给 level 和 here，它会和清单里的词并列出现，帮用户认识新词：尤其能补上清单没覆盖的问题时才给；先从“入门候选”里找，候选里没有时再给你确知的成熟方法；没有就给 null。它必须是有公认原词和出处的理论或方法名，不能是普通动作、自造说法或清单里已有词的同义词；拿不准就给 null。
-只输出 JSON：{"picks": [{"name": "清单里的名称，原样照抄", "level": "必要" 或 "有益", "here": "一句话"}, ...], "unlisted": {"name": "名称", "level": "必要" 或 "有益", "here": "一句话"} 或 null}`
+另外在 unlisted 里给出一个清单外的方法，名称用用户说话的语言，同样给 level 和 here，再给一句 core：不超过 38 个汉字（英文不超过 150 个字符），说这个方法做什么动作，单看能懂，不提眼下这件事，它会和清单里的词并列出现，帮用户认识新词：尤其能补上清单没覆盖的问题时才给；先从“入门候选”里找，候选里没有时再给你确知的成熟方法；没有就给 null。它必须是有公认原词和出处的理论或方法名，不能是普通动作、自造说法或清单里已有词的同义词；拿不准就给 null。
+只输出 JSON：{"picks": [{"name": "清单里的名称，原样照抄", "level": "必要" 或 "有益", "here": "一句话"}, ...], "unlisted": {"name": "名称", "level": "必要" 或 "有益", "here": "一句话", "core": "一句话"} 或 null}`
 
 /** What follows the conversation in the fork: the rules, the answer just given, the dictionary, and what was passed over. */
 export function matchPrompt(entries: Entry[], answer: string, candidates: Entry[] = [], passed: string[] = []): string {
