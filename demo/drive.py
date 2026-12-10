@@ -21,10 +21,10 @@ HERE = Path(__file__).resolve().parent
 SAY = {
     'zh': {'task': '订单日报的测试挂了（tests/test_orders.py），帮我修好', 'done': '好，先这样',
            'own': {'横展': '一下：别的日报有没有同样的日期问题？', '': '：看一下这次的改动'},
-           'brand': '锦囊', 'more': '展开', 'less': '收起', 'quiet': '这轮没有合适', 'pending': ('本轮结束后匹配', '匹配中')},
+           'brand': '锦囊', 'idea': '理念', 'example': ('比如', '释义'), 'more': '展开', 'less': '收起', 'quiet': '这轮没有合适', 'pending': ('本轮结束后匹配', '匹配中')},
     'en': {'task': 'The orders report test is failing (tests/test_orders.py). Please fix it.', 'done': 'Good, that will do.',
            'own': {'Premortem': ' this fix before I ship it: what would break first?', '': ': look at this change'},
-           'brand': 'Cantrip', 'more': 'more', 'less': 'less', 'quiet': 'no cue fits', 'pending': ('matching after this turn', 'matching…')},
+           'brand': 'Cantrip', 'idea': 'Idea', 'example': ('e.g.', 'i.e.'), 'more': 'more', 'less': 'less', 'quiet': 'no cue fits', 'pending': ('matching after this turn', 'matching…')},
 }
 
 
@@ -54,6 +54,15 @@ class Pane:
             time.sleep(0.5)
         sys.exit('timed out; the pane reads:\n' + '\n'.join(self.screen()[-20:]))
 
+    def shows(self, ready, timeout: float = 5) -> bool:
+        # Like wait, for a check that may fail without ending the run.
+        end = time.time() + timeout
+        while time.time() < end:
+            if ready('\n'.join(self.screen())):
+                return True
+            time.sleep(0.5)
+        return False
+
     def type(self, text: str) -> None:
         self.tmux('send-keys', '-t', 'demo', '-l', text)
         self.tmux('send-keys', '-t', 'demo', 'Enter')
@@ -67,6 +76,12 @@ def after_turn(say: dict):
     # The turn is over and the row has its judgment: cues, or the quiet notice.
     return lambda text: (say['brand'] in text and not any(p in text for p in say['pending'])
                          and ('◆' in text or '◇' in text or say['quiet'] in text) and 'esc to interrupt' not in text)
+
+
+def status(text: str) -> str | None:
+    # The host draws cantrip's status line as `cantrip: <text>`; only its opening label is matched, as 80 columns may cut the rest.
+    line = next((l for l in text.split('\n') if 'cantrip: ' in l), None)
+    return line and line.split('cantrip: ', 1)[1].strip()
 
 
 def main() -> int:
@@ -87,6 +102,11 @@ def main() -> int:
               '--permission-mode', 'auto']
     pane = Pane(root)
     busy: list[list[float]] = []
+    # The status line is drawn, not written to the ledger, so it is checked here on the screen.
+    seen: list[tuple[bool, str]] = []
+
+    def expect(ok: bool, what: str) -> None:
+        seen.append((ok, what))
 
     def turn(timeout: float = 300) -> list[str]:
         start = time.time()
@@ -111,6 +131,7 @@ def main() -> int:
         pane.type(say['task'])
         lines = turn()
         row = next(i for i, l in enumerate(lines) if say['brand'] in l)
+        expect(pane.shows(lambda t: (status(t) or '').startswith(say['idea'])), 'the status line said the idea with the cues')
         pause()
         if say['more'] in lines[row]:
             pane.click(row + 1, cells(lines[row][: lines[row].index(say['more'])]) + 2)
@@ -127,7 +148,7 @@ def main() -> int:
             raise SystemExit('no cue on the row:\n' + '\n'.join(lines[row - 2:]))
         mark = next(i for i, c in enumerate(cue) if c in '◆◇')
         pane.click(next(i for i, l in enumerate(lines) if l is cue) + 1, cells(cue[:mark]) + 3)
-        time.sleep(1)
+        expect(pane.shows(lambda t: (status(t) or '').startswith(say['example'])), 'the press showed an example or what the method does')
         pause()
         # The press filled the name alone; what to use it on is the person's to write.
         pane.tmux('send-keys', '-t', 'demo', '-l', next(v for k, v in say['own'].items() if k in cue))
@@ -141,6 +162,7 @@ def main() -> int:
         pane.type(say['done'])
         time.sleep(3)
         print('\n'.join(turn()[-12:]), flush=True)
+        expect(pane.shows(lambda t: status(t) is None), 'the status line was clear after the quiet turn')
         pause()
         pause()
     finally:
@@ -149,7 +171,10 @@ def main() -> int:
             recorder.wait(10)
             # When Claude was working, for demo/trim.py to speed those stretches up.
             Path(cast + '.busy.json').write_text(json.dumps(busy))
-    return subprocess.run([sys.executable, str(HERE / 'check.py'), str(root)]).returncode
+    for ok, what in seen:
+        print(f"{'ok  ' if ok else 'FAIL'} {what}", flush=True)
+    checked = subprocess.run([sys.executable, str(HERE / 'check.py'), str(root)]).returncode
+    return checked or int(not all(ok for ok, _ in seen))
 
 
 if __name__ == '__main__':
