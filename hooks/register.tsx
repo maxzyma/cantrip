@@ -21,8 +21,6 @@ const passed = atom({ plugin: 'cantrip', key: 'passed' } as const, [] as string[
 const said = atom({ plugin: 'cantrip', key: 'said' } as const, [] as string[])
 // One cue a row with its whole line, as ponytail's Details: opened by a press when the single row left something out.
 const expanded = atom({ plugin: 'cantrip', key: 'expanded' } as const, false)
-// The idea is said once a session, when the row first offers cues.
-const reminded = atom({ plugin: 'cantrip', key: 'reminded' } as const, false)
 const settingsOpen = atom({ plugin: 'cantrip', key: 'settingsOpen' } as const, false as LanguageChoice | false)
 
 // A path cannot be picked from buttons, so it is typed: this is filled into the prompt, never sent, and the
@@ -111,10 +109,8 @@ async function record($: EngineInterface, ledger: string, row: Record<string, un
 // A slogan said again too soon goes unread.
 const RECENT = 3
 
-/** The idea once a session, the first time the row offers cues: a slogan under its label. */
+/** The idea, each turn the row offers cues: a slogan under its label. */
 export async function sayIdea($: EngineInterface, language: Language) {
-  if (await read($, reminded)) return
-  await update($, reminded, () => true)
   const recent = ((await $.store.get(`ideas.${language}`).catch(() => undefined)) as number[] | undefined) ?? []
   const said = idea(language, recent, Math.random())
   await $.store.set(`ideas.${language}`, said.recent).catch(() => undefined)
@@ -209,8 +205,12 @@ async function suggest($: EngineInterface, answer: string) {
   const picks = toCues(reply.text, entries, MAX_CUES, candidates)
   const { shown, held } = screen(picks, { familiar: await familiarNames($, familiar), said: await read($, said), passed: skipped })
   await update($, cues, () => shown)
-  // Not when the person already sent the next prompt: the idea would hang over a turn it does not belong to.
-  if (shown.length > 0 && (await read($, phase)) === 'matching') await sayIdea($, language)
+  // The idea comes with each turn's cues and goes with a quiet turn. Not when the person already sent the next
+  // prompt: it would hang over a turn it does not belong to.
+  if ((await read($, phase)) === 'matching') {
+    if (shown.length > 0) await sayIdea($, language)
+    else $.ui.status(undefined)
+  }
   await update($, phase, () => 'done' as const)
   await record($, ledger, {
     event: 'judged',

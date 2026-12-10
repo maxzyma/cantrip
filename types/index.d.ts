@@ -34,6 +34,6 @@ export type Phase = 'waiting' | 'running' | 'matching' | 'done' | 'failed' | 'ol
 
 declare module 'claude-code' {
   interface PluginState {
-    cantrip: { cues: Cue[]; setup: Setup | null; dismissed: boolean; phase: Phase; passed: string[]; said: string[]; expanded: boolean; reminded: boolean; settingsOpen: 'auto' | 'zh' | 'en' | false }
+    cantrip: { cues: Cue[]; setup: Setup | null; dismissed: boolean; phase: Phase; passed: string[]; said: string[]; expanded: boolean; settingsOpen: 'auto' | 'zh' | 'en' | false }
   }
 }
