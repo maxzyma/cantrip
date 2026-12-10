@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { idea, mayFill } from './register'
+import { idea, mayFill, merged } from './register'
 
 test('a typed draft is kept; an empty box or a sentence cantrip filled is replaced', () => {
   expect(mayFill('')).toBe(true)
@@ -249,4 +249,16 @@ test('typed unprompted again counts up; the older bare-time form reads as once',
   await $.prompt.submit({ text: '用第一性原理重推一遍', origin: { kind: 'composer' }, wait: false })
 
   expect(JSON.parse(files['/h/.config/cantrip/familiar.json'] ?? '{}')).toEqual({ '第一性原理': { at: '2026-12-01T00:00:00.000Z', count: 2 } })
+})
+
+test('a later judgment in the same decision point takes the row; what was pressed stays', () => {
+  const cue = (name: string, adopted = false) => ({ name, listed: true, level: 'useful', here: 'y', adopted }) as Parameters<typeof merged>[0][number]
+  // Nothing pressed: the newer picks are the row, the older ones go.
+  expect(merged([], [cue('横展'), cue('信息隐蔽')]).map(c => c.name)).toEqual(['横展', '信息隐蔽'])
+  // A pressed cue stays first, once, and the row still holds at most three.
+  const row = merged([cue('横展', true)], [cue('横展'), cue('事前验尸'), cue('信息隐蔽'), cue('边界值分析')])
+  expect(row.map(c => c.name)).toEqual(['横展', '事前验尸', '信息隐蔽'])
+  expect(row[0]?.adopted).toBe(true)
+  // An empty judgment leaves only what was pressed.
+  expect(merged([cue('横展', true)], []).map(c => c.name)).toEqual(['横展'])
 })

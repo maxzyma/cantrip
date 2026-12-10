@@ -35,4 +35,7 @@ test('names are found as written; the prompt carries the answer, the list and wh
   expect(prompt).toContain('here、core、call 和清单外方法的名称，一律用中文写')
   expect(matchPrompt([], 'answer', [], [], 'en')).toContain('here、core、call 和清单外方法的名称，一律用英文写')
   expect(namesIn('Run a premortem on this plan.', ['Premortem', 'YAGNI'])).toEqual(['Premortem'])
+  // The cues the person has not answered yet are judged again with the rest.
+  expect(matchPrompt([], 'answer', [], [], 'zh', ['横展'])).toContain('此刻提示行上、用户还没回应的：横展')
+  expect(matchPrompt([], 'answer')).not.toContain('此刻提示行上')
 })

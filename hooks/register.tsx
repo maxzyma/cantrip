@@ -21,6 +21,15 @@ const passed = atom({ plugin: 'cantrip', key: 'passed' } as const, [] as string[
 const said = atom({ plugin: 'cantrip', key: 'said' } as const, [] as string[])
 // One cue a row with its whole line, as ponytail's Details: opened by a press when the single row left something out.
 const expanded = atom({ plugin: 'cantrip', key: 'expanded' } as const, false)
+// The person's decision point: it moves on only with their own prompt. A notification's turn stays in the same
+// point, so its judgment refines the row the person has not answered yet instead of starting it over.
+const point = atom({ plugin: 'cantrip', key: 'point' } as const, 0)
+// The point whose judgment drew the cues on the row.
+const drawnAt = atom({ plugin: 'cantrip', key: 'drawnAt' } as const, -1)
+// Judgments started this session: only the newest lands, as it saw the most of the conversation.
+const asked = atom({ plugin: 'cantrip', key: 'asked' } as const, 0)
+// Whether the running turn was opened by the person's own prompt, for the ledger.
+const opened = atom({ plugin: 'cantrip', key: 'opened' } as const, true)
 const settingsOpen = atom({ plugin: 'cantrip', key: 'settingsOpen' } as const, false as LanguageChoice | false)
 
 // A path cannot be picked from buttons, so it is typed: this is filled into the prompt, never sent, and the
@@ -173,7 +182,7 @@ async function showSetup($: EngineInterface, state: Setup | null) {
   await update($, setup, () => (state && !quiet ? state : null))
 }
 
-async function suggest($: EngineInterface, answer: string) {
+async function suggest($: EngineInterface, answer: string, at: number, nth: number, own: boolean) {
   const { dictionary, ledger, seen, starter, familiar, language } = await loadConfig($)
   const markdown = await $.fs.read(dictionary).catch(() => undefined)
   if (markdown === undefined) return showSetup($, 'unreadable')
@@ -181,19 +190,27 @@ async function suggest($: EngineInterface, answer: string) {
 
   // A failed call is said in the row itself, apart from a judgment that found nothing, and the next turn replaces it.
   const quiet = async (row: Record<string, unknown>, end: Phase = 'done') => {
-    await update($, cues, () => [])
-    await update($, phase, () => end)
-    await record($, ledger, row)
+    // A failed call says so in the row, unless the person moved on or a later judgment is coming.
+    if ((await read($, point)) === at && (await read($, asked)) === nth) {
+      await update($, cues, () => [])
+      await update($, drawnAt, () => at)
+      if ((await read($, phase)) === 'matching') await update($, phase, () => end)
+    }
+    await record($, ledger, { ...row, own })
   }
   const entries = parseDictionary(markdown)
   // A starter that cannot be read only means no candidates this turn.
   const starterText = starter ? await $.fs.read(starter).catch(() => '') : ''
   const candidates = candidatesOf(parseDictionary(starterText), entries, seen)
   const skipped = await read($, passed)
+  // Within one decision point the row is judged again with what is on it, so the best cues for now take it.
+  const before = (await read($, drawnAt)) === at ? await read($, cues) : []
+  const kept = before.filter(c => c.adopted)
+  const onRow = before.filter(c => !c.adopted).map(c => c.name)
   // The judgment needs the whole conversation, which only the session's own fork has. It always resolves, so a
   // rejection is a build without it: no cue, and the row says why.
   const reply = await Promise.resolve()
-    .then(() => $.model.fork({ prompt: matchPrompt(entries, answer, candidates, skipped, language), effort: 'low' }))
+    .then(() => $.model.fork({ prompt: matchPrompt(entries, answer, candidates, skipped, language, onRow), effort: 'low' }))
     .catch(() => undefined)
   if (reply === undefined) {
     return quiet({ event: 'failed', reason: 'no-fork' }, 'old')
@@ -204,16 +221,22 @@ async function suggest($: EngineInterface, answer: string) {
   }
   const picks = toCues(reply.text, entries, MAX_CUES, candidates)
   const { shown, held } = screen(picks, { familiar: await familiarNames($, familiar), said: await read($, said), passed: skipped })
-  await update($, cues, () => shown)
-  // The idea comes with each turn's cues and goes with a quiet turn. Not when the person already sent the next
-  // prompt: it would hang over a turn it does not belong to.
-  if ((await read($, phase)) === 'matching') {
-    if (shown.length > 0) await sayIdea($, language)
-    else $.ui.status(undefined)
+  // The person moved on, or a later turn's judgment is coming with more of the conversation: this one only goes
+  // in the ledger. Its phase belongs to the turn now running.
+  const late = (await read($, point)) !== at || (await read($, asked)) !== nth
+  const row = late ? [] : merged(kept, shown)
+  if (!late) {
+    await update($, cues, () => row)
+    await update($, drawnAt, () => at)
+    // The idea when the row first offers cues in this decision point; a press's example stays until the person sends.
+    if (before.length === 0 && row.length > 0) await sayIdea($, language)
+    if ((await read($, phase)) === 'matching') await update($, phase, () => 'done' as const)
   }
-  await update($, phase, () => 'done' as const)
   await record($, ledger, {
     event: 'judged',
+    own,
+    ...(late ? { late } : {}),
+    ...(onRow.length > 0 ? { onRow } : {}),
     // The model's own call for a name with no entry, so a review can check it stays off the matter at hand.
     words: shown.map(c => ({ name: c.name, level: c.level, here: c.here, listed: c.listed, ...(c.listed || c.starter || !c.example ? {} : { call: c.example }) })),
     held,
@@ -224,6 +247,13 @@ async function suggest($: EngineInterface, answer: string) {
  * The person's own prompt, read where it is sent: which dictionary words it names, which of them cantrip did not
  * just show (typed unprompted: counted toward familiar), and which shown cues were left untaken (passed over).
  */
+/** The row after a judgment: the cues pressed in this decision point stay, then the judgment's picks, at most MAX_CUES. */
+export function merged(kept: Cue[], picks: Cue[]): Cue[] {
+  const fresh = picks.filter(c => !kept.some(k => k.name === c.name))
+
+  return [...kept, ...fresh].slice(0, Math.max(MAX_CUES, kept.length))
+}
+
 async function heard($: EngineInterface, text: string) {
   const { dictionary, ledger, familiar } = await loadConfig($)
   const markdown = await $.fs.read(dictionary).catch(() => '')
@@ -265,6 +295,8 @@ export const register: Register = on => {
     // Whatever the status line said answered a moment the person has now acted on; a notification arriving
     // meanwhile does not end it.
     if (own) $.ui.status(undefined)
+    if (own) await update($, point, n => n + 1).catch(() => undefined)
+    await update($, opened, () => own).catch(() => undefined)
     if (own && !e.command) await heard($, e.text).catch(() => undefined)
 
     return next(e)
@@ -279,10 +311,14 @@ export const register: Register = on => {
       return result
     }
     await update($, phase, () => 'matching' as const)
+    const at = await read($, point)
+    await update($, asked, n => n + 1)
+    const nth = await read($, asked)
+    const own = await read($, opened)
     // After the dispatch resolves, so matching never holds the turn open. The config is read
     // each turn, so a path set during the session takes effect on the next answer.
     $.clock.after(0, () => {
-      void suggest($, e.answer).catch(() => update($, phase, () => 'failed' as const))
+      void suggest($, e.answer, at, nth, own).catch(() => update($, phase, () => 'failed' as const))
     })
 
     return result

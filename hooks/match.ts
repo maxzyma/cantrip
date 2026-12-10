@@ -27,13 +27,15 @@ export const RULES = `你在帮这位用户在合适的时刻想起合适的方�
 // The row's language is the person's setting, not a guess from the conversation: a Chinese prompt pulls a guess toward Chinese.
 const WRITE_IN: Record<Language, string> = { zh: '中文', en: '英文' }
 
-export function matchPrompt(entries: Entry[], answer: string, candidates: Entry[] = [], passed: string[] = [], language: Language = 'zh'): string {
+export function matchPrompt(entries: Entry[], answer: string, candidates: Entry[] = [], passed: string[] = [], language: Language = 'zh', onRow: string[] = []): string {
   const lines = (list: Entry[]) => list.map(e => `- ${e.name}｜${e.heading}`).join('\n')
   const offered = candidates.length > 0 ? `\n\n入门候选（清单外，出处已核实）：\n${lines(candidates)}` : ''
   const skipped = passed.length > 0 ? `\n\n本会话已提示、用户没有采用：${passed.join('、')}` : ''
+  // The person has not answered these yet; they are judged again with the rest, so the best for now take the row.
+  const pending = onRow.length > 0 ? `\n\n此刻提示行上、用户还没回应的：${onRow.join('、')}。它们和其余方法一样按眼下重新判断：仍然合适就照常给出，不再合适就不给。` : ''
 
   // The fork replays the main thread's last request; the answer it produced is given here so it is never missing.
-  return `${RULES}\nhere、core、call 和清单外方法的名称，一律用${WRITE_IN[language]}写。\n\n助手刚给出的回答：\n${answer.slice(-MAX_TEXT_CHARS)}\n\n方法清单：\n${lines(entries)}${offered}${skipped}`
+  return `${RULES}\nhere、core、call 和清单外方法的名称，一律用${WRITE_IN[language]}写。\n\n助手刚给出的回答：\n${answer.slice(-MAX_TEXT_CHARS)}\n\n方法清单：\n${lines(entries)}${offered}${skipped}${pending}`
 }
 
 function clip(text: string, room: number): string {
