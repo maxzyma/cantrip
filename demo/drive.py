@@ -103,13 +103,23 @@ def main() -> int:
     pane = Pane(root)
     busy: list[list[float]] = []
     # The status line is drawn, not written to the ledger, so it is checked here on the screen.
-    seen: list[tuple[bool, str]] = []
+    seen: list[tuple[bool | None, str]] = []
 
-    def expect(ok: bool, what: str) -> None:
+    def expect(ok: bool | None, what: str) -> None:
         seen.append((ok, what))
 
+    def judged() -> int:
+        # The ledger says when a turn's judgment is in; the screen alone can show the last turn's dimmed cues.
+        return sum(1 for f in (root / 'config' / 'cantrip' / 'ledger').glob('*.jsonl')
+                   for line in f.read_text().splitlines() if json.loads(line).get('event') in ('judged', 'failed'))
+
     def turn(timeout: float = 300) -> list[str]:
-        start = time.time()
+        start, before = time.time(), judged()
+        end = start + timeout
+        while judged() == before:
+            if time.time() > end:
+                sys.exit('timed out waiting for the judgment; the pane reads:\n' + '\n'.join(pane.screen()[-20:]))
+            time.sleep(0.5)
         lines = pane.wait(after_turn(say), timeout)
         busy.append([start, time.time()])
         return lines
@@ -157,12 +167,16 @@ def main() -> int:
         print('\n'.join(pane.screen()[row - 1:]), flush=True)
         pane.tmux('send-keys', '-t', 'demo', 'Enter')
         time.sleep(3)
-        turn()
+        lines = turn()
+        # The idea comes with every turn's cues, not only the first: skipped when the model left this turn quiet.
+        cued = say['quiet'] not in '\n'.join(lines)
+        expect(pane.shows(lambda t: (status(t) or '').startswith(say['idea'])) if cued else None,
+               'the status line said the idea again with the next turn\'s cues')
         pause()
         pane.type(say['done'])
         time.sleep(3)
         print('\n'.join(turn()[-12:]), flush=True)
-        expect(pane.shows(lambda t: status(t) is None), 'the status line was clear after the quiet turn')
+        expect(pane.shows(lambda t: status(t) is None), 'sending a prompt cleared the status line')
         pause()
         pause()
     finally:
@@ -172,9 +186,9 @@ def main() -> int:
             # When Claude was working, for demo/trim.py to speed those stretches up.
             Path(cast + '.busy.json').write_text(json.dumps(busy))
     for ok, what in seen:
-        print(f"{'ok  ' if ok else 'FAIL'} {what}", flush=True)
+        print(f"{'skip' if ok is None else 'ok  ' if ok else 'FAIL'} {what}", flush=True)
     checked = subprocess.run([sys.executable, str(HERE / 'check.py'), str(root)]).returncode
-    return checked or int(not all(ok for ok, _ in seen))
+    return checked or int(any(ok is False for ok, _ in seen))
 
 
 if __name__ == '__main__':
