@@ -35,6 +35,10 @@ Every cell of the row is taken from the cues: it never wraps, so added text push
 
 Codex loads `hooks/hooks.json` from a plugin by default and rejects the `modules` key Claude Code reads there. `.codex-plugin/plugin.json` therefore declares an empty `hooks` of its own; keep it.
 
+## Two READMEs
+
+`README.md` is the full reference. `README.zh-CN.md` is the Chinese reader's way in: what cantrip is, install, the two settings a Chinese user needs, and usage stats, pointing to the English one for the rest. A change to install steps, version requirements, config keys or the starter dictionary's size goes into both in the same commit.
+
 ## Releasing
 
 Every change in behavior bumps the version in both `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`: a plugin update pulls new code only when the version changes. Run the checks in the README's Development section first, the end-to-end run included when the change touches the row or the judgment.

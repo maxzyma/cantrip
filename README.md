@@ -1,5 +1,7 @@
 # Cantrip · 锦囊
 
+**English** · [简体中文](README.zh-CN.md)
+
 A Claude Code mod, with a skill that Codex carries too, that helps you build a working vocabulary of method names. When a turn ends, it shows above the prompt up to three names from your dictionary: methods that fit the matter at hand and that you have not brought up. Adopting one puts its name in the prompt box, and you write the rest. Nothing is sent for you, and nothing enters the conversation unless you send it.
 
 ## Your thinking stays yours
