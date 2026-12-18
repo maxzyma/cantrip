@@ -3,6 +3,8 @@ export type Entry = {
   /** The section heading as written: the sticking point, then the name. */
   heading: string
   name: string
+  /** Known alternative names in the entry's Aliases line. */
+  aliases?: string[]
   /** The sticking point before `：` in the heading (`缩小排查范围`); absent when the heading has none. */
   trigger?: string
   /** The entry's 方法内核 line; absent when it has none. */
@@ -22,7 +24,19 @@ export type Entry = {
  * `starter`: unlisted, but in the starter dictionary, its source checked; adopting it adds the entry.
  * `adopted`: pressed this turn; the cue stays in the row, marked.
  */
-export type Cue = { name: string; example?: string; listed: boolean; level: Level; here: string; trigger?: string; core?: string; starter?: boolean; adopted?: boolean }
+export type Cue = {
+  name: string
+  example?: string
+  listed: boolean
+  level: Level
+  here: string
+  trigger?: string
+  core?: string
+  starter?: boolean
+  /** Fingerprints of the personal file and the specific starter section shown. */
+  offer?: { target: string; section: string }
+  adopted?: boolean
+}
 
 export type Level = 'needed' | 'useful'
 

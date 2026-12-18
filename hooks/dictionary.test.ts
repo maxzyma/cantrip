@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { candidatesOf, parseDictionary, sectionOf, toCues, withSection } from './dictionary'
+import { choices, parseDictionary, sectionOf, toCues, withSection } from './dictionary'
 
 const MARKDOWN = `# 词典
 
@@ -77,6 +77,13 @@ test('an entry written in English is read the same way, beside Chinese ones', as
   expect(withSection(mixed, '## New: X')).toContain('## New: X\n\n## Entry template')
 })
 
+test('read each field on one line even with CRLF, never borrowing the next label', () => {
+  const text = '## Try: Method (Original)\r\n- **Call**: \r\n- **Aliases**: First, Second.\r\n'
+  expect(parseDictionary(text)[0]).toMatchObject({ name: 'Method', call: 'Method', aliases: ['First', 'Second'] })
+  const blank = '## 示例：方法（Original）\n- **一句调用**：\n- **别名**：甲、乙（备注）。\n'
+  expect(parseDictionary(blank)[0]).toMatchObject({ name: '方法', call: '方法', aliases: ['甲', '乙'] })
+})
+
 const pick = (name: string, level = '有益', here = '眼下这件事') => `{"name": "${name}", "level": "${level}", "here": "${here}"}`
 
 test('cues are dictionary names with a band and its evidence, needed first; the model cannot mark one listed', async () => {
@@ -129,8 +136,8 @@ test('starter candidates: entries the dictionary lacks and the person has not se
   const starter = parseDictionary(STARTER)
   const entries = parseDictionary(MARKDOWN)
 
-  expect(candidatesOf(starter, entries, []).map(e => e.name)).toEqual(['事前验尸'])
-  expect(candidatesOf(starter, entries, ['事前验尸'])).toEqual([])
+  expect(choices(starter, entries, [], []).candidates.map(e => e.name)).toEqual(['事前验尸'])
+  expect(choices(starter, entries, ['事前验尸'], []).candidates).toEqual([])
 })
 
 test('an unlisted name the starter offers is a starter cue with its own call', async () => {
@@ -150,6 +157,8 @@ test('a starter section goes in before the template, else at the end', async () 
   expect(added.indexOf('事前验尸')).toBeLessThan(added.indexOf('模板'))
   expect(added.indexOf('## 甲')).toBeLessThan(added.indexOf('事前验尸'))
   expect(withSection('## 甲\n', section)).toBe(`## 甲\n\n${section}\n`)
+  const personal = '## 甲\r\n\r\n- 用户笔记  \r\n\r\n'
+  expect(withSection(personal, section).startsWith(personal)).toBe(true)
   expect(sectionOf(STARTER, '不存在')).toBeUndefined()
 })
 

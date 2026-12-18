@@ -27,6 +27,8 @@ export type Config = {
   familiar: string
   /** Starter names the person has already seen: those in it when the starter dictionary was copied. */
   seen: string[]
+  /** Never import a starter while configuration cannot be trusted. */
+  invalid?: true
   /** The starter dictionary, when another one is set: its newer entries are offered as cues. */
   starter?: string
 }
@@ -45,18 +47,41 @@ export function configDir(xdg: string | undefined, home: string | undefined): st
   return xdg ? `${xdg}/cantrip` : `${home ?? ''}/.config/cantrip`
 }
 
-/** The file's text into a config; a missing, unreadable or malformed file gives empty values. */
-export function parseConfig(text: string | undefined, dir: string, env: Partial<Record<'dictionary' | 'ledger' | 'language', string>>, locale: (string | undefined)[] = []): Config {
-  let file: Partial<Record<'dictionary' | 'ledger' | 'language' | 'starterSeen', unknown>> = {}
-  try {
-    file = text ? (JSON.parse(text) as typeof file) : {}
-  } catch {
-    file = {}
-  }
-  const pick = (key: 'dictionary' | 'ledger' | 'language') => env[key]?.trim() || (typeof file[key] === 'string' ? file[key].trim() : '')
-  const seen = Array.isArray(file.starterSeen) ? file.starterSeen.filter((n): n is string => typeof n === 'string') : []
+type Settings = Partial<Record<'dictionary' | 'ledger' | 'language' | 'starterSeen' | 'starterSeenByDictionary', unknown>>
 
-  return { dictionary: pick('dictionary'), ledger: pick('ledger') || `${dir}/ledger.jsonl`, language: languageOf(pick('language'), ...locale), seen, familiar: `${dir}/familiar.json` }
+function isNames(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(name => typeof name === 'string' && name.trim())
+}
+
+function isSettings(value: unknown): value is Settings {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const file = value as Settings
+  const saved = file.starterSeenByDictionary
+  return [file.dictionary, file.language, file.ledger].every(v => v === undefined || typeof v === 'string')
+    && (file.starterSeen === undefined || isNames(file.starterSeen))
+    && (saved === undefined || (!!saved && typeof saved === 'object' && !Array.isArray(saved) && Object.values(saved).every(isNames)))
+}
+
+/** A missing file uses defaults. Broken settings must not authorize an import. */
+export function parseConfig(text: string | undefined, dir: string, env: Partial<Record<'dictionary' | 'ledger' | 'language', string>>, locale: (string | undefined)[] = []): Config {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text ?? '{}')
+  } catch {
+    parsed = null
+  }
+  const settings = isSettings(parsed) ? parsed : undefined
+  const file: Settings = settings ?? {}
+  const pick = (key: 'dictionary' | 'ledger' | 'language') => env[key]?.trim() || (typeof file[key] === 'string' ? file[key].trim() : '')
+  const dictionary = pick('dictionary')
+  const saved = (file.starterSeenByDictionary as Record<string, unknown> | undefined)?.[dictionary]
+  const names = dictionary && dictionary === (file.dictionary as string | undefined)?.trim() ? file.starterSeen ?? saved : saved
+  const seen = isNames(names) ? names : []
+
+  return {
+    dictionary, ledger: pick('ledger') || `${dir}/ledger.jsonl`, language: languageOf(pick('language'), ...locale),
+    seen, familiar: `${dir}/familiar.json`, ...(settings ? {} : { invalid: true }),
+  }
 }
 
 /** What the file itself says: `auto` when it names no language, so the system locale decides. */
@@ -107,5 +132,7 @@ export async function loadConfig($: EngineInterface): Promise<Config> {
   // One starter per language, each compiled for that language; their entries differ.
   const starter = `${$.plugin.root}/dictionary/${config.language === 'zh' ? 'starter.md' : 'starter.en.md'}`
 
+  const bundled = ['starter.md', 'starter.en.md'].some(name => config.dictionary === `${$.plugin.root}/dictionary/${name}`)
+  if (bundled) return config
   return config.dictionary ? { ...config, starter } : { ...config, dictionary: starter }
 }

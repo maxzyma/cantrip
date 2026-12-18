@@ -20,6 +20,11 @@ import socket
 import sys
 from pathlib import Path
 
+if __package__:
+    from .dictionary_state import split_state
+else:
+    from dictionary_state import split_state
+
 STALE_DAYS = 60
 # shortcut: a pasted document mentions method names without invoking them, so
 # long prompts are skipped; lower-case substring matching misses paraphrases.
@@ -35,31 +40,45 @@ UNFOLLOWED_MIN_CUES = 5
 DICTIONARIES = Path(__file__).resolve().parent.parent / "dictionary"
 SECTION = re.compile(r"^## (.+)\n((?:(?!^## ).*\n?)*)", re.M)
 # The entry layout is read as hooks/dictionary.ts reads it, Chinese and English forms alike; change them together.
-ALIASES = re.compile(r"^- \*\*(?:别名|Aliases)\*\*[：:]\s*(.+)$", re.M)
-CALL = re.compile(r"\*\*(?:一句调用|Call)\*\*[：:]\s*(.+)")
+ALIASES = re.compile(r"^- \*\*(?:别名|Aliases)\*\*[：:][ \t]*(.*)$", re.M)
+CALL = re.compile(r"\*\*(?:一句调用|辅助调用示例|Call|Call example)\*\*[：:][ \t]*(.*)")
 TEMPLATE = re.compile(r"模板|template", re.I)
 
 
 class FormatError(Exception):
-    """A session file no longer looks the way this parser expects."""
+    """The dictionary or a session file could not be interpreted."""
 
 
-def load_terms(text):
-    """Map each dictionary entry name to its lower-cased match strings."""
-    terms = {}
-    for heading, body in SECTION.findall(text):
+def _entries(text):
+    """Keep the filled name separate from alternatives used for counting."""
+    try:
+        _, content, empty = split_state(text)
+    except ValueError as error:
+        raise FormatError(f"invalid dictionary metadata: {error}") from error
+    found = False
+    for heading, body in SECTION.findall(content.replace("\r\n", "\n")):
         if TEMPLATE.search(heading):
             continue
+        if empty:
+            raise FormatError("dictionary marked empty contains an entry")
         name = re.split(r"[：，]|:\s", heading)[-1].strip()
         match = re.match(r"(.+?)(?:（(.+?)）|\s\((.+?)\))$", name)
         name, other = (match.group(1), match.group(2) or match.group(3)) if match else (name, None)
         name = re.sub(r"《.*?》", "", name).strip()
+        if not name:
+            raise FormatError("dictionary entry has no name")
         listed = ALIASES.search(body)
         aliases = re.split(r"[、,]", re.sub(r"（.*?）|\(.*?\)|[。.]", "", listed.group(1))) if listed else []
-        terms[name] = [t.strip().lower() for t in (name, other, *aliases) if t and t.strip()]
-    if not terms:
+        found = True
+        yield heading, body, name, [t.strip() for t in (name, other, *aliases) if t and t.strip()]
+    if not (found or empty):
         raise FormatError("no entries parsed from the dictionary")
-    return terms
+
+
+def load_terms(text, *, preserve_case=False):
+    """Map names to the terms used for matching, keeping original case for dictionary edits."""
+    return {name: matches if preserve_case else [term.lower() for term in matches]
+            for _, _, name, matches in _entries(text)}
 
 
 def find_words(prompt, terms):
@@ -151,11 +170,16 @@ def setting(home, env, key):
     value = env.get(f"CANTRIP_{key.upper()}", "").strip()
     if value:
         return value
+    path = config_dir(home, env) / "config.json"
     try:
-        value = json.loads((config_dir(home, env) / "config.json").read_text()).get(key)
-    except (OSError, ValueError, AttributeError):
-        value = None
-    return value.strip() if isinstance(value, str) else ""
+        config = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return ""
+    except (OSError, ValueError) as error:
+        raise FormatError(f"cannot read {path}: {error}") from error
+    if not isinstance(config, dict) or not isinstance(config.get(key, ""), str):
+        raise FormatError(f"invalid {key} setting in {path}")
+    return config.get(key, "").strip()
 
 
 def starter(home, env):
@@ -234,6 +258,8 @@ def adopted(hit, taken):
 
 def scan(home, terms, state, env=None):
     """Return (hits, files_read); mutates state offsets. Origin `cue` marks a prompt cantrip filled in."""
+    if not terms:
+        return [], 0
     name_of = current(terms)
     taken = [(session, name_of(word), at)
              for session, word, at in adoptions(ledger_path(home, os.environ if env is None else env))]
@@ -288,60 +314,77 @@ def read_hits(data_dir, name_of=lambda word: word):
 
 
 def unnamed_calls(text):
-    """(heading, call) for each entry whose call sentence names neither the entry nor an alias.
-
-    Adopting a cue fills the call in, so such a call teaches another phrase and is never counted."""
+    """Return (heading, call) for missing examples and those not naming the filled name."""
     missing = []
-    for match in SECTION.finditer(text):
-        call = CALL.search(match.group(2))
-        if call and not TEMPLATE.search(match.group(1)) and not find_words(call.group(1), load_terms(match.group(0))):
-            missing.append((match.group(1), call.group(1)))
+    for heading, body, name, _ in _entries(text):
+        example = CALL.search(body)
+        call = example.group(1).strip() if example else ""
+        if not named(name.lower(), call.lower()):
+            missing.append((heading, call))
     return missing
 
 
-def main(argv=None, env=None):
+def _dictionary_text(args, env):
+    """Preserve CRLF: the last deletion's digest covers the original bytes."""
+    configured = args.dictionary or setting(args.home, env, "dictionary")
+    dictionary = Path(configured) if configured else starter(args.home, env)
+    if not dictionary.is_file():
+        raise FormatError(f"dictionary not found: {dictionary}")
+    return dictionary.read_bytes().decode("utf-8")
+
+
+def _record_scan(home, terms, env, data, state_file):
+    """Advance read offsets only after saving the corresponding hits."""
+    state = json.loads(state_file.read_text()) if state_file.is_file() else {}
+    hits, files_read = scan(home, terms, state, env)
+    data.mkdir(parents=True, exist_ok=True)
+    if hits:
+        with (data / f"{socket.gethostname().split('.')[0]}.jsonl").open("a") as out:
+            out.writelines(json.dumps(h, ensure_ascii=False) + "\n" for h in hits)
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.write_text(json.dumps(state))
+    return files_read, len(hits)
+
+
+def _arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=["scan", "report", "check"])
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--dictionary", type=Path, help="default: cantrip's dictionary")
     parser.add_argument("--data", type=Path, help="default: usage/data beside cantrip's config.json")
     parser.add_argument("--state", type=Path, help="default: usage/state.json beside cantrip's config.json")
-    args = parser.parse_args(argv)
+    return parser.parse_args(argv)
+
+
+def main(argv=None, env=None):
+    args = _arguments(argv)
     env = os.environ if env is None else env
     # Each store keeps its own read offsets; two stores never share one, so neither double-counts.
     store = config_dir(args.home, env) / "usage"
     data, state_file = args.data or store / "data", args.state or store / "state.json"
-    configured = setting(args.home, env, "dictionary")
-    dictionary = args.dictionary or (Path(configured) if configured else starter(args.home, env))
     now = dt.datetime.now(dt.timezone.utc)
     try:
-        if not dictionary.is_file():
-            raise FormatError(f"dictionary not found: {dictionary}")
-        text = dictionary.read_text()
+        text = _dictionary_text(args, env)
+        terms = load_terms(text)
+        if not terms:
+            # Do not advance offsets or read history until there are terms to match again.
+            if args.command == "scan":
+                print(json.dumps({"entries": 0, "files": 0, "hits": 0, "stale": []}))
+            else:
+                print("No entries in this dictionary.")
+            return 0
         if args.command == "check":
             missing = unnamed_calls(text)
             for heading, call in missing:
-                print(f"{heading} | {call}")
+                print(f"{heading} | {call or '(missing call)'}")
             return 1 if missing else 0
-        terms = load_terms(text)
         # report scans first: a table read before any scan would show every word at zero.
-        if args.command in ("scan", "report"):
-            state = json.loads(state_file.read_text()) if state_file.is_file() else {}
-            hits, files_read = scan(args.home, terms, state, env)
-            data.mkdir(parents=True, exist_ok=True)
-            if hits:
-                with (data / f"{socket.gethostname().split('.')[0]}.jsonl").open("a") as out:
-                    out.writelines(json.dumps(h, ensure_ascii=False) + "\n" for h in hits)
-            # offsets are saved after the hits, so a crash re-reads instead of losing data
-            state_file.parent.mkdir(parents=True, exist_ok=True)
-            state_file.write_text(json.dumps(state))
+        files_read, hit_count = _record_scan(args.home, terms, env, data, state_file)
+        all_hits = read_hits(data, current(terms))
+        table, stale = summarize(all_hits, terms, now)
         if args.command == "scan":
-            _, stale = summarize(read_hits(data, current(terms)), terms, now)
-            print(json.dumps({"files": files_read, "hits": len(hits), "stale": stale},
-                             ensure_ascii=False))
+            print(json.dumps({"files": files_read, "hits": hit_count, "stale": stale}, ensure_ascii=False))
         else:
-            all_hits = read_hits(data, current(terms))
-            table, stale = summarize(all_hits, terms, now)
             cues = followed(ledger_path(args.home, env), all_hits, current(terms))
             print("| word | user calls | user sessions | cued | followed in the next prompt | sessions adopted from a cue "
                   "| sessions delegated to an agent | automated sessions | last user call |\n"

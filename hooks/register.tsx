@@ -2,8 +2,9 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Cue, Phase, Setup } from '../types'
-import { candidatesOf, parseDictionary, sectionOf, toCues, withSection } from './dictionary'
-import { configFile, languageChoice, ledgerFile, loadConfig, withLanguage, type Config, type Language, type LanguageChoice } from './config'
+import { parseDictionary, toCues } from './dictionary'
+import { bindOffer, catalog, importStarter } from './personal'
+import { configFile, languageChoice, ledgerFile, loadConfig, withLanguage, type Language, type LanguageChoice } from './config'
 import { cells, cut, fit, lead, marker } from './layout'
 import { MAX_CUES, matchPrompt, namesIn, screen } from './match'
 
@@ -54,6 +55,12 @@ const TEXT = {
     draft: 'the prompt holds a draft; send or clear it first',
     badConfig: 'config.json is not valid JSON; fix it first',
     notAdded: (name: string) => `could not add ${name} to the dictionary`,
+    why: {
+      config: 'invalid configuration', unreadable: 'dictionary unreadable or invalid',
+      changed: 'dictionary changed', source: 'starter entry changed or unavailable',
+      already: 'already in this dictionary', removed: 'previously removed',
+      failed: 'write failed', verify: 'could not verify the saved file',
+    },
     // Each written in English, not translated: one claim, that the thinking is the person's.
     ideas: [
       "Think it through yourself. That's how it sticks.",
@@ -85,6 +92,12 @@ const TEXT = {
     draft: '输入框里有草稿，先发送或清空',
     badConfig: 'config.json 不是合法的 JSON，先修好它',
     notAdded: (name: string) => `没能把${name}加入词典`,
+    why: {
+      config: '配置损坏', unreadable: '词典不可读或格式错误',
+      changed: '词典已更换或修改', source: '入门条目已变或不可读',
+      already: '已有同一方法', removed: '该方法已删除',
+      failed: '写入失败', verify: '无法确认写入结果',
+    },
     ideas: ['自己想过，才算真学会', '方法是借的，想法得是自己的', '锦囊只点个名，主意你自己拿', '替你想好的，学不会', '想，还得自己想'],
     idea: '理念',
     example: '比如',
@@ -157,36 +170,14 @@ async function familiarNames($: EngineInterface, file: string): Promise<string[]
   return Object.entries(await typedUnprompted($, file)).filter(([, v]) => v.count >= FAMILIAR_AT).map(([name]) => name)
 }
 
-/**
- * Adopting a starter cue is choosing the word: its starter section goes into the person's dictionary as written.
- * Read first and written whole; nothing is written when either file cannot be read or the word is already there.
- */
-async function addFromStarter($: EngineInterface, { dictionary, starter, language }: Config, name: string): Promise<boolean> {
-  try {
-    if (!starter) return false
-    const [markdown, starterText] = await Promise.all([$.fs.read(dictionary), $.fs.read(starter)])
-    const section = sectionOf(starterText, name)
-    if (!section || sectionOf(markdown, name)) return false
-    await $.fs.write(dictionary, withSection(markdown, section))
-
-    return true
-  } catch {
-    $.ui.status(TEXT[language].notAdded(name))
-
-    return false
-  }
-}
-
 async function showSetup($: EngineInterface, state: Setup | null) {
   const quiet = await read($, dismissed)
   await update($, setup, () => (state && !quiet ? state : null))
 }
 
 async function suggest($: EngineInterface, answer: string, at: number, nth: number, own: boolean) {
-  const { dictionary, ledger, seen, starter, familiar, language } = await loadConfig($)
-  const markdown = await $.fs.read(dictionary).catch(() => undefined)
-  if (markdown === undefined) return showSetup($, 'unreadable')
-  await showSetup($, null)
+  const config = await loadConfig($)
+  const { ledger, familiar, language } = config
 
   // A failed call is said in the row itself, apart from a judgment that found nothing, and the next turn replaces it.
   const quiet = async (row: Record<string, unknown>, end: Phase = 'done') => {
@@ -198,14 +189,16 @@ async function suggest($: EngineInterface, answer: string, at: number, nth: numb
     }
     await record($, ledger, { ...row, own })
   }
-  const entries = parseDictionary(markdown)
-  // A starter that cannot be read only means no candidates this turn.
-  const starterText = starter ? await $.fs.read(starter).catch(() => '') : ''
-  const candidates = candidatesOf(parseDictionary(starterText), entries, seen)
+  const initial = await catalog($, config)
+  await showSetup($, initial ? null : 'unreadable')
+  if (!initial) return quiet({ event: 'failed', reason: 'unreadable' }, 'failed')
+  const { entries, candidates } = initial
   const skipped = await read($, passed)
   // Within one decision point the row is judged again with what is on it, so the best cues for now take it.
   const before = (await read($, drawnAt)) === at ? await read($, cues) : []
-  const kept = before.filter(c => c.adopted)
+  const kept = before.filter(c => c.adopted && (c.listed
+    ? entries.some(e => e.name === c.name)
+    : !initial.blocked.has(c.name.toLowerCase())))
   const onRow = before.filter(c => !c.adopted).map(c => c.name)
   // The judgment needs the whole conversation, which only the session's own fork has. It always resolves, so a
   // rejection is a build without it: no cue, and the row says why.
@@ -219,7 +212,13 @@ async function suggest($: EngineInterface, answer: string, at: number, nth: numb
   if (!reply.isAnswered) {
     return quiet({ event: 'failed', reason: reply.reason }, reply.reason === 'nothing-to-fork' ? 'done' : 'failed')
   }
-  const picks = toCues(reply.text, entries, MAX_CUES, candidates)
+  // A model call can outlast a deletion or a switch to a different dictionary.
+  const latest = await loadConfig($)
+  const current = await catalog($, latest)
+  if (!current || config.dictionary !== latest.dictionary || current.markdown !== initial.markdown)
+    return quiet({ event: 'failed', reason: 'dictionary-changed' }, 'failed')
+  const proposed = toCues(reply.text, entries, MAX_CUES, current.candidates, current.blocked)
+  const picks = await Promise.all(proposed.map(cue => bindOffer(latest, current, cue)))
   const { shown, held } = screen(picks, { familiar: await familiarNames($, familiar), said: await read($, said), passed: skipped })
   // The person moved on, or a later turn's judgment is coming with more of the conversation: this one only goes
   // in the ledger. Its phase belongs to the turn now running.
@@ -280,9 +279,7 @@ export const register: Register = on => {
     const result = await next(e)
     // The host keeps a plugin's status line across a reload; a line an earlier version left would never clear.
     $.ui.status(undefined)
-    const { dictionary } = await loadConfig($)
-    const state: Setup | null = await $.fs.read(dictionary).then(() => null, () => 'unreadable' as const)
-    await showSetup($, state)
+    await showSetup($, (await catalog($, await loadConfig($))) ? null : 'unreadable')
 
     return result
   })
@@ -444,7 +441,9 @@ export const register: Register = on => {
       const tt = TEXT[config.language]
       $.ui.status(cue.example ? `${tt.example} ${cue.example}` : cue.core ? `${tt.does} ${cue.core}` : undefined)
       await record($, config.ledger, { event: 'adopted', word: cue.name, listed: cue.listed, level: cue.level })
-      const added = cue.starter ? await addFromStarter($, config, cue.name) : false
+      const result = cue.starter ? await importStarter($, cue) : undefined
+      const added = result === 'added'
+      if (result && result !== 'added') $.ui.status(tt.notAdded(cue.name) + ' · ' + tt.why[result])
       // The row stays: the pressed cue is marked ✓, and an added starter word is now listed.
       await update($, cues, list =>
         list.map(c => (c.name === cue.name ? { ...c, adopted: true, ...(added ? { listed: true, starter: false } : {}) } : c)),

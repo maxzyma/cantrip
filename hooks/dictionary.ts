@@ -1,11 +1,13 @@
 import type { Cue, Entry, Level } from '../types'
 
-const SECTION = /^## (.+)\n([\s\S]*?)(?=^## |(?![\s\S]))/gm
+const SECTION = /^## (.+)\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/gm
 // Each entry is read on its own, so one dictionary may mix entries written in Chinese and in English:
 // every label and separator has both forms. stats/usage.py reads the same layout; change them together.
-const CALL = /\*\*(?:一句调用|辅助调用示例|Call|Call example)\*\*[：:]\s*(.+)/
+const CALL = /\*\*(?:一句调用|辅助调用示例|Call|Call example)\*\*[：:][ \t]*(.*)/
+const ALIASES = /^- \*\*(?:别名|Aliases)\*\*[：:][ \t]*(.*)$/m
+const OTHER = /（(.+?)）$|\s\((.+?)\)$/
 // An entry written before 适用卡点 had its own line opens 适用卡点与方法内核 with the sticking point; the method is its second sentence.
-const CORE = /\*\*(适用卡点与)?(?:方法内核|Core)\*\*[：:]\s*(.+)/
+const CORE = /\*\*(适用卡点与)?(?:方法内核|Core)\*\*[：:][ \t]*(.*)/
 // shortcut: a sentence ends at 。 or at a period before a space, so "e.g. x" ends one early; fine for one dim line.
 const SENTENCE = /.+?(?:。|\.(?=\s|$)|$)/g
 // Between the sticking point and the name: `：`, or `: ` (a colon inside a name has no space after it).
@@ -16,7 +18,17 @@ const TEMPLATE = /模板|template/i
 function nameOf(heading: string): string {
   const last = (heading.split(/[：，]|:\s/).at(-1) ?? heading).trim()
 
-  return last.replace(/（.+?）$|\s\(.+?\)$/, '').replace(/《.*?》/g, '').trim()
+  return last.replace(OTHER, '').replace(/《.*?》/g, '').trim()
+}
+
+function key(name: string): string {
+  return name.trim().toLowerCase()
+}
+
+/** The same spellings as the usage scanner, including the original in parentheses. */
+export function identities(entry: Entry): string[] {
+  const other = OTHER.exec(entry.heading)
+  return [entry.name, other?.[1] ?? other?.[2] ?? '', ...(entry.aliases ?? [])].map(key).filter(Boolean)
 }
 
 /** `卡点：中文名（Original）` → `卡点`. */
@@ -43,9 +55,11 @@ export function parseDictionary(markdown: string): Entry[] {
     // The template section describes how to add an entry; it is not one.
     if (TEMPLATE.test(heading)) continue
     const name = nameOf(heading)
+    const aliases = (ALIASES.exec(body)?.[1] ?? '').replace(/（.*?）|\(.*?\)|[。.]/g, '').split(/[、,]/).map(s => s.trim()).filter(Boolean)
     entries.push({
       heading: heading.trim(),
       name,
+      ...(aliases.length ? { aliases } : {}),
       trigger: triggerOf(heading),
       core: coreOf(body),
       call: line(CALL, body) ?? name,
@@ -86,7 +100,7 @@ function exampleOf(e: Entry): string | undefined {
   return e.call !== e.name ? e.call : undefined
 }
 
-export function toCues(reply: string, entries: Entry[], max: number, candidates: Entry[] = []): Cue[] {
+export function toCues(reply: string, entries: Entry[], max: number, candidates: Entry[] = [], blocked = new Set(entries.flatMap(identities))): Cue[] {
   const json = /\{[\s\S]*\}/.exec(reply)?.[0]
   if (!json) return []
   let picked: Picked
@@ -98,7 +112,7 @@ export function toCues(reply: string, entries: Entry[], max: number, candidates:
 
   const byName = new Map(entries.map(e => [e.name, e]))
   const extra = asPick(picked.unlisted)
-  const offered = extra?.name && !byName.has(extra.name) ? extra : undefined
+  const offered = extra?.name && !blocked.has(key(extra.name)) ? extra : undefined
   const seen = new Set<string>()
   const neededFirst = (a: { level: Level }, b: { level: Level }) => Number(b.level === 'needed') - Number(a.level === 'needed')
   const cues: Cue[] = (Array.isArray(picked.picks) ? picked.picks : [])
@@ -126,11 +140,23 @@ export function toCues(reply: string, entries: Entry[], max: number, candidates:
   return cues
 }
 
-/** Starter entries the dictionary lacks and the person has not seen: what newer versions brought. */
-export function candidatesOf(starter: Entry[], entries: Entry[], seen: string[]): Entry[] {
-  const known = new Set([...entries.map(e => e.name), ...seen])
+/** Match the filled name, not an alias or part of a longer Latin word. */
+function hasExample({ name, call }: Entry): boolean {
+  if (!name || call === name) return false
+  const left = /^[a-z0-9]/i.test(name) ? '(^|[^a-z0-9])' : ''
+  const right = /[a-z0-9]$/i.test(name) ? '($|[^a-z0-9])' : ''
+  const literal = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(left + literal + right, 'i').test(call)
+}
 
-  return starter.filter(e => !known.has(e.name))
+/** Excluding a starter must also close the ? route under every spelling of that method. */
+export function choices(starter: Entry[], entries: Entry[], seen: string[], removed: string[][]) {
+  const listed = new Set(entries.flatMap(identities))
+  const known = new Set([...listed, ...seen.map(key), ...removed.flat().map(key)])
+  const eligible = new Set(starter.filter(e => hasExample(e) && !identities(e).some(n => known.has(n))))
+  const excluded = starter.filter(e => !eligible.has(e))
+  const blocked = new Set([...known, ...excluded.flatMap(identities)])
+  return { candidates: [...eligible], blocked, listed }
 }
 
 /** The whole `## ` section for `name`, as written; undefined when there is none. */
@@ -141,7 +167,10 @@ export function sectionOf(markdown: string, name: string): string | undefined {
 /** The dictionary with `section` added: before the template section when there is one, else at the end. */
 export function withSection(markdown: string, section: string): string {
   const template = [...markdown.matchAll(SECTION)].find(([, heading = '']) => TEMPLATE.test(heading))
-  if (template?.index === undefined) return `${markdown.trimEnd()}\n\n${section}\n`
+  if (template?.index === undefined) {
+    const gap = !markdown || /\n\r?\n$/.test(markdown) ? '' : markdown.endsWith('\n') ? '\n' : '\n\n'
+    return `${markdown}${gap}${section}\n`
+  }
 
   return `${markdown.slice(0, template.index)}${section}\n\n${markdown.slice(template.index)}`
 }

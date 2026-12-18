@@ -45,7 +45,7 @@ To add, remove or change an entry, copy this file out of the plugin folder and p
 - **Term and source**: English *steelmanning*, noun *steel man*; Chana Messinger, "Knocking Down a Steel Man: How to Argue Better" (2012-12-07); an earlier use of *steel man* is in Luke Muehlhauser (2011). A practice of argument; who coined it is not established. See [Messinger 2012](https://themerelyreal.wordpress.com/2012/12/07/steelmanning/) and [Muehlhauser 2011](https://www.lesswrong.com/posts/FhH8m5n8qGSSHsAgG/better-disagreement).
 - **Aliases**: steel man, steelman.
 - **Core**: Rebuild the strongest form of the other side's argument while staying faithful to their position.
-- **Call**: Steelman this objection.
+- **Call**: Use steelmanning to develop the strongest version of this objection.
 - **Signs**: The other side's real concern is shown, and the argument was not strengthened with invented evidence.
 - **Misuse**: Making up a view the other side does not hold, or taking understanding for agreement.
 - **Evidence and effect**: The English uses and the meaning of the practice were checked. Staying faithful to the original position and marking added assumptions are this dictionary's own constraints; a strengthened argument is never presented as the other side's words. The effect of calling it with an AI is untested.
@@ -93,7 +93,7 @@ To add, remove or change an entry, copy this file out of the plugin folder and p
 - **Term and source**: The historical Italian wording is *massimo di ofelimità*, in Pareto, "Manuale di economia politica" VI.33; the current English name is *Pareto optimality*, with *Pareto optimal* / *efficient* as textbook terms, in Boyd and Vandenberghe, "Convex Optimization" 4.7.3. For the line between the historical wording and the modern definition see [Manuale VI.33](https://it.wikisource.org/wiki/Pagina:Manuale_di_economia_politica_con_una_introduzione_alla_scienza_sociale.djvu/347) and [Convex Optimization](https://stanford.edu/~boyd/cvxbook/bv_cvxbook.pdf).
 - **Aliases**: Pareto optimal, Pareto efficient.
 - **Core**: Rule out candidates dominated by another: one that is better on at least one goal and no worse on the rest.
-- **Call**: Find which of these options are Pareto optimal.
+- **Call**: Check these options for Pareto optimality.
 - **Signs**: Each elimination comes with the comparison behind it; hard constraints are kept apart from preferences; only candidates that were compared are judged, and a redesign that improves several goals at once is looked for.
 - **Misuse**: Confusing it with the 80/20 rule; treating a non-dominated option as the single best or the fair one; letting low cost offset a safety floor; treating scores you made up as evidence.
 - **Evidence and effect**: For the definition see Boyd and Vandenberghe, "Convex Optimization", section 4.7. The effect of calling it with an AI is untested.
@@ -133,7 +133,7 @@ To add, remove or change an entry, copy this file out of the plugin folder and p
 - **Term and source**: English *Eight Disciplines*, abbreviated *8D*; a team problem-solving process. "How to use the 8D approach" in ASQ's "Eight Disciplines 8D" lists D1–D8 and notes that some organizations add D0, a preparation stage; see [ASQ](https://asq.org/quality-resources/eight-disciplines-8d).
 - **Sticking point**: A problem has already occurred, it needs people in several roles to work together, and its cause is unclear or it may recur.
 - **Core**: Work through defining the problem, interim containment, verifying the root cause, permanent correction and preventing recurrence.
-- **Call**: Work this recurring failure through 8D.
+- **Call**: Apply the Eight Disciplines to this recurring failure.
 - **Signs**: The cause has evidence that verifies it, and the corrective actions answer that cause; verifying the solution is kept apart from verifying it after it is in place; owners and open items can be looked up.
 - **Limits and misuse**: A clear, low-impact, single fix does not need the whole process. Filling in eight boxes is not handling the problem; an AI must not invent the team's confirmation, test results or the root cause, nor claim a permanent fix because the failure did not recur in a limited number of runs. D7 is one stage among them, not the whole process.
 - **Evidence and effect**: The name of the process and what each stage is for were checked; its origin was not checked this time. The call sentence is this dictionary's own, and its effect with an AI is untested.
@@ -206,7 +206,7 @@ To add, remove or change an entry, copy this file out of the plugin folder and p
 - **Term and source**: English *red teaming*; UK Ministry of Defence, "Red Teaming Handbook", third edition (2021), paragraph 1.9: "the independent application of a range of structured, creative and critical thinking techniques to assist the end user make a better-informed decision or produce a more robust product". See the [handbook's page](https://www.gov.uk/government/publications/a-guide-to-red-teaming).
 - **Aliases**: red team, red-team.
 - **Core**: From a position independent of the plan's authors, challenge its assumptions and look for how it fails or how an adversary would defeat it.
-- **Call**: Red-team this plan.
+- **Call**: Use red teaming to test this plan.
 - **Signs**: The challenge targets this plan's own assumptions and names what would have to change; it comes from a stance independent of the author's, and its findings are told apart from confirmed facts.
 - **Limits and misuse**: The handbook describes a set of techniques and, for complex problems, a separate team taking several hours; one model challenging its own draft is the mindset, not a formal red team. Criticism for its own sake, or a list of generic risks, is not red teaming. In security work the term also means an authorized simulated attack, which this entry does not cover.
 - **Evidence and effect**: The definition was read in the handbook's third edition (opened 2026-12-04). Who coined the term was not checked. The call sentence is this dictionary's own, and its effect with an AI is untested.

@@ -1,7 +1,7 @@
 {
   "name": "cantrip",
-  "version": "0.7.6",
-  "description": "Cantrip · 锦囊: look up, explain and maintain your magic-word dictionary, and set where it is.",
+  "version": "0.8.0",
+  "description": "Cantrip · 锦囊: discover methods in material you choose, check their sources and manage your personal magic-word dictionary.",
   "author": { "name": "Mazy", "url": "https://github.com/maxzyma" },
   "repository": "https://github.com/maxzyma/cantrip",
   "skills": "./skills/",

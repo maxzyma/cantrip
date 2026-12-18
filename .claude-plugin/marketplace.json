@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "cantrip",
-      "description": "After each turn, cues the method names that fit the next one. Adopting a cue copies its name and fills its call sentence into the prompt; nothing is sent for you.",
+      "description": "Discover methods in material you choose and maintain a personal dictionary. A cue fills in the name alone. You write the task and send it.",
       "source": "./",
       "category": "productivity"
     }

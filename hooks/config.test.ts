@@ -14,7 +14,15 @@ test('file values, env overrides, ledger default, bad files', () => {
   expect(parseConfig(undefined, dir, {}).dictionary).toBe('')
   expect(parseConfig('not json', dir, {}).dictionary).toBe('')
   expect(parseConfig('{"dictionary":3}', dir, {}).dictionary).toBe('')
-  expect(parseConfig('{"starterSeen":["甲",3]}', dir, {}).seen).toEqual(['甲'])
+  expect(parseConfig('{"starterSeen":["甲",3]}', dir, {}).seen).toEqual([])
+})
+
+test('starter history belongs to the effective dictionary, including env overrides', () => {
+  const text = JSON.stringify({ dictionary: '/a', starterSeen: ['甲'], starterSeenByDictionary: { '/b': ['乙'] } })
+  expect(parseConfig(text, '/c', {}).seen).toEqual(['甲'])
+  expect(parseConfig(text, '/c', { dictionary: '/a' }).seen).toEqual(['甲'])
+  expect(parseConfig(text, '/c', { dictionary: '/b' }).seen).toEqual(['乙'])
+  expect(parseConfig(text, '/c', { dictionary: '/x' }).seen).toEqual([])
 })
 
 test('language: the setting, then the POSIX locale, then English', () => {

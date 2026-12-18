@@ -1,9 +1,13 @@
 """Self-check: python3 stats/test_usage.py"""
+import contextlib
 import datetime as dt
+import hashlib
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import usage
 
@@ -22,17 +26,113 @@ def claude_line(text, **extra):
     return json.dumps({**record, **extra}, ensure_ascii=False) + "\n"
 
 
+def after_last_deletion():
+    body = "# My words\r\n\r\n## Entry template\r\n- **Call**: Name the method.\r\n"
+    state = {"removed": [["事前验尸", "Premortem"]], "empty": hashlib.sha256(body.encode()).hexdigest()}
+    return f"<!-- cantrip:{json.dumps(state, ensure_ascii=False)} -->\r\n{body}"
+
+
 class UsageTest(unittest.TestCase):
     def setUp(self):
-        self.home = Path(tempfile.mkdtemp())
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.home = Path(root.name)
         self.project = self.home / ".claude/projects/p"
         (self.project / "s1/subagents").mkdir(parents=True)
         (self.home / ".codex").mkdir()
+
+    def run_command(self, command, status=0, *options):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = usage.main([command, "--home", str(self.home), *options],
+                              env={"CANTRIP_DICTIONARY": str(self.home / "words.md")})
+        self.assertEqual(code, status, (out.getvalue(), err.getvalue()))
+        return out.getvalue() if status != 2 else err.getvalue()
+
+    def test_known_empty_preserves_read_offsets_hits_and_history_after_restore(self):
+        words = self.home / "words.md"
+        entry = "## 预判风险：事前验尸（Premortem）\n- **一句调用**：用事前验尸分析。\n"
+        words.write_text(entry)
+        session = self.project / "s1.jsonl"
+        session.write_text(claude_line("用事前验尸分析。"))
+        self.assertEqual(json.loads(self.run_command("scan"))["hits"], 1)
+        store = self.home / ".config/cantrip/usage"
+        snapshot = {path: path.read_bytes() for path in store.rglob("*") if path.is_file()}
+        words.write_bytes(after_last_deletion().encode())
+        self.assertEqual(usage.load_terms(after_last_deletion()), {})
+        with session.open("a") as output:
+            output.write(claude_line("Run a premortem", timestamp="2026-11-02T00:00:00Z"))
+        with mock.patch.object(usage, "scan", side_effect=AssertionError("scanned while empty")):
+            for command in ("check", "report"):
+                self.assertIn("no entries", self.run_command(command).lower())
+            self.assertEqual(json.loads(self.run_command("scan")), {"entries": 0, "hits": 0, "files": 0, "stale": []})
+        self.assertEqual({path: path.read_bytes() for path in store.rglob("*") if path.is_file()}, snapshot)
+        words.write_text(entry)
+        self.assertIn("| 事前验尸 | 2 | 1 |", self.run_command("report"))
+        self.assertEqual(len(usage.read_hits(store / "data")), 2)
+
+    def test_empty_without_valid_evidence_is_an_error_not_a_switch_to_the_starter(self):
+        words = self.home / "words.md"
+        empty = after_last_deletion()
+        for broken in ("", "# Truncated\n", "## Entry template\n", empty.replace("\r\n", "\n"),
+                       empty + "truncated", "<!-- cantrip:not-json -->\n## Valid\n"):
+            with self.subTest(broken=broken):
+                words.write_bytes(broken.encode())
+                with self.assertRaises(usage.FormatError):
+                    usage.load_terms(broken)
+                for command in ("check", "report", "scan"):
+                    self.assertIn("failed", self.run_command(command, 2))
+                self.assertEqual(words.read_bytes(), broken.encode())
+        self.assertFalse((self.home / ".config/cantrip/usage").exists())
+
+    def test_direct_scan_with_no_terms_does_not_read_or_advance_history(self):
+        session = self.project / "s1.jsonl"
+        session.write_text(claude_line("Use Premortem"))
+        state = {"old": 123}
+        with mock.patch.object(usage, "adoptions", side_effect=AssertionError("read the ledger")):
+            self.assertEqual(usage.scan(self.home, {}, state, env={}), ([], 0))
+        self.assertEqual(state, {"old": 123})
+
+    def test_bad_dictionary_configuration_does_not_silently_check_the_starter(self):
+        file = self.home / ".config/cantrip/config.json"
+        file.parent.mkdir(parents=True)
+        for broken in ('{"dictionary":', '[]', '{"dictionary": false}'):
+            with self.subTest(config=broken), contextlib.redirect_stderr(io.StringIO()) as err:
+                file.write_text(broken)
+                self.assertEqual(usage.main(["check", "--home", str(self.home)], env={}), 2)
+                self.assertIn("config.json", err.getvalue())
+                self.assertEqual(file.read_text(), broken)
+
+    def test_merge_keeps_old_names_in_either_language_without_counting_a_prompt_twice(self):
+        words = self.home / "words.md"
+        words.write_text("## 预判风险：事前验尸\n## Find risks: Premortem\n")
+        session = self.project / "s1.jsonl"
+        session.write_text(claude_line("用事前验尸和 Premortem"))
+        self.assertEqual(json.loads(self.run_command("scan"))["hits"], 2)
+        words.write_bytes(("## Find risks: Premortem\r\n- **Aliases**: 事前验尸、预演失败, pre-mortem.\r\n"
+                           "- **Call**: Run a premortem.\r\n").encode())
+        with session.open("a") as output:
+            output.write(claude_line("用预演失败和 pre-mortem", timestamp="2026-11-02T00:00:00Z"))
+        self.assertIn("| Premortem | 2 | 1 |", self.run_command("report"))
+        self.assertEqual(self.run_command("check"), "")
 
     def test_terms_come_from_headings(self):
         self.assertEqual(TERMS, {"第一性原理": ["第一性原理", "first principles", "元推导", "从头推"],
                                  "模糊痕迹理论": ["模糊痕迹理论", "fuzzy-trace theory"],
                                  "ICD 203": ["icd 203"]})
+
+    def test_editing_keeps_the_case_of_the_original_term_and_aliases(self):
+        text = ("## 预判风险：事前验尸（Premortem）\n- **别名**：Pre-mortem、预演失败。\n"
+                "## Narrow the search: Minimal Reproducible Example (MRE)\n- **Aliases**: Repro case, Minimal repro.\n")
+        self.assertEqual(usage.load_terms(text, preserve_case=True), {
+            "事前验尸": ["事前验尸", "Premortem", "Pre-mortem", "预演失败"],
+            "Minimal Reproducible Example": ["Minimal Reproducible Example", "MRE", "Repro case", "Minimal repro"]})
+
+    def test_empty_marker_incompatible_with_entries(self):
+        body = "## Existing\n"
+        state = {"removed": [["Old"]], "empty": hashlib.sha256(body.encode()).hexdigest()}
+        with self.assertRaises(usage.FormatError):
+            usage.load_terms(f"<!-- cantrip:{json.dumps(state)} -->\n{body}")
 
     def test_english_entries_and_word_edges(self):
         terms = usage.load_terms(
@@ -56,6 +156,17 @@ class UsageTest(unittest.TestCase):
         for text in (english, chinese):
             self.assertGreater(len(usage.load_terms(text)), 15)
             self.assertEqual(usage.unnamed_calls(text), [])
+
+    def test_strict_check_for_a_changed_entry_and_compatibility_for_old_readers(self):
+        words = self.home / "words.md"
+        entry = "## 修正偏差：对照实验\n- **别名**：对照试验。\n"
+        words.write_text(entry + "- **一句调用**：用对照试验看效果。\n")
+        self.assertEqual(usage.find_words("对照试验", usage.load_terms(words.read_text())), ["对照实验"])
+        self.assertIn("对照实验", self.run_command("check", 1))
+        words.write_text(entry)
+        self.assertIn("对照实验", self.run_command("check", 1))
+        words.write_text(entry + "- **一句调用**：用对照实验看效果。\n")
+        self.assertEqual(self.run_command("check"), "")
 
     def test_starter_follows_the_language(self):
         config = self.home / ".config/cantrip"
@@ -128,7 +239,21 @@ class UsageTest(unittest.TestCase):
                 "## 跨角色处置：8D 问题解决法（Eight Disciplines）\n- **别名**：8D。\n- **一句调用**：用 8D 处理。\n"
                 "## 新词收录模板\n- **一句调用**：方法名＋任务。\n")
         self.assertEqual(usage.unnamed_calls(text),
-                         [("比较取舍：帕累托最优（Pareto Optimality）", "用帕累托分析比较这些方案。")])
+                         [("比较取舍：帕累托最优（Pareto Optimality）", "用帕累托分析比较这些方案。"),
+                          ("跨角色处置：8D 问题解决法（Eight Disciplines）", "用 8D 处理。")])
+
+    def test_new_calls_require_the_main_name_and_never_borrow_the_next_field(self):
+        text = ("## Missing\n- **Core**: Missing anywhere?\n"
+                "## Blank\n- **Call**:  \n- **Core**: Blank here.\n"
+                "## 判断质量参考：ICD 203《分析标准》\n- **辅助调用示例**：按 ICD 203 审查。\n"
+                "## Find risks: Premortem\n- **Call example**: Run a premortem.\n"
+                "## Test: Eight Disciplines (8D)\n- **Call**: Run 8D.\n"
+                "## Test: MRE\n- **Call**: Use AMRE.\n"
+                "## Entry template\n")
+        self.assertEqual(usage.unnamed_calls(text), [
+            ("Missing", ""), ("Blank", ""), ("Test: Eight Disciplines (8D)", "Run 8D."),
+            ("Test: MRE", "Use AMRE.")])
+        self.assertIn("Missing", usage.load_terms(text))  # existing entries still contribute to reports
 
     def test_report_scans_first(self):
         config = self.home / ".config/cantrip"
